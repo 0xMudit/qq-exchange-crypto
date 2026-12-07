@@ -1,0 +1,38 @@
+# Binaries
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test / coverage
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Go
+vendor/
+go.work.sum
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+*.hsm
+
+# Local data (WAL, snapshots, DB dumps)
+/data/
+/wal/
+/snapshots/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
