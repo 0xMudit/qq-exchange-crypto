@@ -1,13 +1,33 @@
 # QQ Exchange Crypto
 
-**A spot crypto exchange engineered for 1,000,000 concurrent connections and 50,000 orders/second — with an auditable, double-entry ledger and a deterministic matching engine.**
+**A paper-trading exchange prototype designed toward 1,000,000 concurrent connections and 50,000 orders/second.**
 
 Most "exchange" projects are a CRUD app with a `balances` table and a `price` float. This one starts from the
 two things that actually make an exchange hard: **determinism under failure** and **the impossibility of
 "almost correct" money**. Every design decision below is defensible to an auditor, and the load model is
 stated up front so the scaling claims can be checked.
 
-> **Status:** Architecture and design specification complete. Implementation tracked in the [roadmap](#roadmap).
+> **Status:** A local paper-trading API and in-memory limit-order book are implemented. The 1M connections and throughput figures below are design targets; they have not been measured. This prototype has no durable WAL, user accounts, balances, or real-money support.
+
+## Run locally
+
+Requires Go 1.22 or newer.
+
+```powershell
+go run ./cmd/api
+```
+
+Submit a paper limit order (prices are integer ticks and quantities are integer atoms):
+
+```powershell
+curl.exe -X POST http://localhost:8080/api/orders `
+  -H "Content-Type: application/json" `
+  -H "Idempotency-Key: order-001" `
+  -d '{"symbol":"BTC-USDT","side":"BUY","price_ticks":65000,"quantity_atoms":2}'
+curl.exe "http://localhost:8080/api/book?symbol=BTC-USDT"
+```
+
+The process keeps orders and idempotency keys in memory. Restarting it clears the book. Vercel can host a demo UI, but this matching engine needs a durable, long-running backend before it can support reliable trading.
 
 ---
 
@@ -36,16 +56,18 @@ from the log. This is what makes crash recovery a 30-second operation instead of
 
 ## Features
 
-### V1 — Core exchange (working system)
+### V1 — Core exchange (in progress)
 - [ ] Accounts, 2FA (TOTP), session management, device fingerprinting
 - [ ] **Double-entry ledger** with `available` / `reserved` balances, integer minor units only
 - [ ] Pre-trade risk checks: balance, notional limits, price bands, self-trade prevention
-- [ ] **Deterministic matching engine**: price-time priority, limit / market / stop / IOC / FOK / POST_ONLY
-- [ ] Order lifecycle: `NEW → PARTIALLY_FILLED → FILLED | CANCELED | REJECTED | EXPIRED`
-- [ ] Cancel and cancel-replace
+- [x] In-memory limit-order matching with integer price/quantity units and price-time priority
+- [ ] Market / stop / IOC / FOK / POST_ONLY orders
+- [x] Basic order lifecycle: `OPEN → PARTIALLY_FILLED → FILLED | CANCELED`
+- [x] Cancel open limit orders
 - [ ] Write-ahead log with fsync-before-ack, periodic snapshots
 - [ ] WebSocket market data: order book (L2 diff + periodic snapshot), trades, ticker, user channel
-- [ ] REST + WebSocket order entry with **idempotency keys**
+- [x] REST paper-order entry with process-local **idempotency keys**
+- [ ] WebSocket order entry and durable idempotency storage
 - [ ] Deposits: chain watcher, confirmation policy, credit only after N confirmations
 - [ ] Withdrawals: whitelist, 2FA, hot-wallet float + cold storage, per-asset daily caps
 - [ ] Admin console with dual-control for sensitive actions
