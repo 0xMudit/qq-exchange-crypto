@@ -47,7 +47,7 @@ The journal defaults to `./data/exchange.wal`; set `WAL_PATH` to move it. Accept
 
 ### Demo UI and deployment
 
-`web/` is a static paper-trading dashboard and `vercel.json` configures it as the Vercel output. Deploy the web client from this repository, then enter the separately hosted API URL in the dashboard. Set `CORS_ALLOWED_ORIGIN` on the API to the exact Vercel origin. Keep the WAL on durable storage and run the Go API as a long-lived container; Vercel is only the UI host for this prototype.
+`web/` is a React + Vite trading terminal styled with Tailwind CSS and shadcn/ui components. Run it locally with `cd web && npm ci && npm run dev`; create a production bundle with `npm run build`. The shadcn component source lives in `web/src/components/ui/`. GitHub Pages builds and publishes `web/dist`, while `vercel.json` points Vercel at the same output. The demo labels its market snapshot as illustrative; enter a separately hosted paper-trading API URL to send paper orders. Set `CORS_ALLOWED_ORIGIN` on the API to the exact frontend origin. Keep the WAL on durable storage and run the Go API as a long-lived container; Vercel is only the UI host for this prototype.
 
 ### Load scenario
 
