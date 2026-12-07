@@ -3,6 +3,17 @@
 Deep-dive companion to the [README](../README.md). This is the source of truth for deterministic execution,
 ledger postings, recovery, and the market-data protocol.
 
+## Implemented slice and boundary
+
+The current code implements one process-wide serialized limit-order book, best-price/price-time matching,
+integer ticks and atoms, REST placement/cancel/book/trade endpoints, process-local idempotency keys, and a
+single-node JSON command WAL. The API fsyncs each accepted order or cancellation before replying and replays
+the same command stream on startup. WAL replay is covered by automated tests.
+
+The quorum replication, Postgres ledger, account reservations, authentication, chain integration, and
+WebSocket market-data planes described below are planned architecture; they are not implemented. The local
+WAL demonstrates single-node recovery only and is not a multi-node ACID money system.
+
 ---
 
 ## 1. Design principles

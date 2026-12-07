@@ -1,0 +1,15 @@
+services:
+  exchange-api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      WAL_PATH: /data/exchange.wal
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-}
+    volumes:
+      - exchange-data:/data
+    restart: unless-stopped
+
+volumes:
+  exchange-data:

@@ -7,7 +7,7 @@ two things that actually make an exchange hard: **determinism under failure** an
 "almost correct" money**. Every design decision below is defensible to an auditor, and the load model is
 stated up front so the scaling claims can be checked.
 
-> **Status:** A local paper-trading API and in-memory limit-order book are implemented. The 1M connections and throughput figures below are design targets; they have not been measured. This prototype has no durable WAL, user accounts, balances, or real-money support.
+> **Status:** A local paper-trading API, price-time limit book, and fsynced single-node command journal are implemented. The 1M connection and throughput figures below are design targets; they have not been measured. This prototype has no user accounts, balances, replication, or real-money support.
 
 ## Run locally
 
@@ -15,6 +15,14 @@ Requires Go 1.22 or newer.
 
 ```powershell
 go run ./cmd/api
+```
+
+Run the correctness suite with `go test ./...`.
+
+Or run the API as a container with a persistent local WAL volume:
+
+```powershell
+docker compose up --build
 ```
 
 Submit a paper limit order (prices are integer ticks and quantities are integer atoms):
@@ -27,7 +35,32 @@ curl.exe -X POST http://localhost:8080/api/orders `
 curl.exe "http://localhost:8080/api/book?symbol=BTC-USDT"
 ```
 
-The process keeps orders and idempotency keys in memory. Restarting it clears the book. Vercel can host a demo UI, but this matching engine needs a durable, long-running backend before it can support reliable trading.
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/orders` | Place an integer-unit limit order; requires `Idempotency-Key` |
+| `DELETE /api/orders/{id}` | Cancel a resting order |
+| `GET /api/book?symbol=BTC-USDT` | Read aggregated bids and asks with the current sequence |
+| `GET /api/trades?symbol=BTC-USDT` | Read the latest in-memory trade projection |
+| `GET /healthz` | Liveness and journal health |
+
+The journal defaults to `./data/exchange.wal`; set `WAL_PATH` to move it. Accepted order commands are fsynced before the API acknowledges them and replayed on restart. This is single-node durability, not replicated consensus or a financial ledger. Vercel can host a demo UI, while the matching engine needs a long-running backend and replicated storage before production use.
+
+### Demo UI and deployment
+
+`web/` is a static paper-trading dashboard and `vercel.json` configures it as the Vercel output. Deploy the web client from this repository, then enter the separately hosted API URL in the dashboard. Set `CORS_ALLOWED_ORIGIN` on the API to the exact Vercel origin. Keep the WAL on durable storage and run the Go API as a long-lived container; Vercel is only the UI host for this prototype.
+
+### Load scenario
+
+Install k6 and run the included order-entry scenario against a deployed backend. Start at a modest load and increase gradually; each run writes orders to the WAL and grows the book, so use a disposable environment.
+
+```powershell
+$env:BASE_URL = "http://localhost:8080"
+$env:VUS = "25"
+$env:DURATION = "30s"
+k6 run loadtest/orders.js
+```
+
+The default scenario is not a 1M-connection benchmark. Publish measured latency and throughput separately from the target table above.
 
 ---
 
@@ -64,7 +97,8 @@ from the log. This is what makes crash recovery a 30-second operation instead of
 - [ ] Market / stop / IOC / FOK / POST_ONLY orders
 - [x] Basic order lifecycle: `OPEN → PARTIALLY_FILLED → FILLED | CANCELED`
 - [x] Cancel open limit orders
-- [ ] Write-ahead log with fsync-before-ack, periodic snapshots
+- [x] Single-node append-only JSON WAL with fsync-before-ack and deterministic replay
+- [ ] Replicated WAL, periodic snapshots, and automated recovery failover
 - [ ] WebSocket market data: order book (L2 diff + periodic snapshot), trades, ticker, user channel
 - [x] REST paper-order entry with process-local **idempotency keys**
 - [ ] WebSocket order entry and durable idempotency storage
