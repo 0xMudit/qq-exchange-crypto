@@ -1,21 +1,54 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react"
-import { Activity, ArrowDown, ArrowUp, BarChart3, ChevronDown, RefreshCw, Search } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react"
+import { Activity, ArrowDown, ArrowUp, BarChart3, CandlestickChart, ChevronDown, LayoutDashboard, LineChart, ListOrdered, RefreshCw, Search, Settings2, WalletCards } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { supabaseAuthConfigured, supabaseClient } from "@/lib/supabase"
 
+function LiveIndices() {
+  const widget = useMemo(() => ({
+    title: "Indices", width: "100%", height: "100%", locale: "en", showSymbolLogo: false,
+    colorTheme: "dark", isTransparent: true,
+    symbolsGroups: [
+      { name: "US", symbols: [{ name: "FOREXCOM:SPXUSD", displayName: "S&P 500" }, { name: "FOREXCOM:NSXUSD", displayName: "Nasdaq 100" }, { name: "FOREXCOM:DJI", displayName: "Dow Jones" }] },
+      { name: "Asia", symbols: [{ name: "INDEX:NKY", displayName: "Nikkei 225" }, { name: "BSE:SENSEX", displayName: "Sensex" }, { name: "NSE:NIFTY", displayName: "Nifty 50" }] },
+    ],
+  }), [])
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = host.current
+    if (!element) return
+    element.replaceChildren()
+    const content = document.createElement("div")
+    content.className = "tradingview-widget-container__widget"
+    const script = document.createElement("script")
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-market-quotes.js"
+    script.async = true
+    script.textContent = JSON.stringify(widget)
+    const attribution = document.createElement("a")
+    attribution.href = "https://www.tradingview.com/markets/"
+    attribution.target = "_blank"
+    attribution.rel = "noreferrer"
+    attribution.textContent = "Market quotes by TradingView"
+    attribution.className = "index-attribution"
+    element.append(content, script, attribution)
+    return () => element.replaceChildren()
+  }, [host, widget])
+  return <section className="indices-panel"><div className="indices-heading"><strong>Global indices</strong><span>Market quotes · TradingView</span></div><div className="tradingview-widget-container" ref={node => { host.current = node }} /></section>
+}
+
 type Instrument = { symbol: string; name: string; price: number; change: number; open: number; high: number; low: number; volume: string }
 const instruments: Instrument[] = [
-  { symbol: "BTC-USDT", name: "Bitcoin / Tether", price: 67482.1, change: 1.28, open: 66630.24, high: 68104.82, low: 66201.1, volume: "2.84B" },
-  { symbol: "ETH-USDT", name: "Ethereum / Tether", price: 3521.6, change: -0.18, open: 3530.2, high: 3598.4, low: 3472.35, volume: "1.12B" },
-  { symbol: "SOL-USDT", name: "Solana / Tether", price: 148.32, change: 3.74, open: 142.97, high: 150.62, low: 141.2, volume: "628.5M" },
-  { symbol: "XRP-USDT", name: "XRP / Tether", price: 0.6248, change: 0.62, open: 0.6209, high: 0.6317, low: 0.6151, volume: "304.8M" },
+  { symbol: "BTC-USDT", name: "Bitcoin / Tether", price: 0, change: 0, open: 0, high: 0, low: 0, volume: "—" },
+  { symbol: "ETH-USDT", name: "Ethereum / Tether", price: 0, change: 0, open: 0, high: 0, low: 0, volume: "—" },
+  { symbol: "SOL-USDT", name: "Solana / Tether", price: 0, change: 0, open: 0, high: 0, low: 0, volume: "—" },
+  { symbol: "XRP-USDT", name: "XRP / Tether", price: 0, change: 0, open: 0, high: 0, low: 0, volume: "—" },
 ]
-const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: n < 1 ? 4 : 2 })
+const money = (n: number) => !Number.isFinite(n) || n <= 0 ? "—" : n.toLocaleString("en-US", { minimumFractionDigits: n < 1 ? 4 : 2, maximumFractionDigits: n < 1 ? 4 : 2 })
 
 export default function App() {
   const [markets, setMarkets] = useState(instruments)
@@ -24,15 +57,18 @@ export default function App() {
   const [timeframe, setTimeframe] = useState("1D")
   const [apiBase, setApiBase] = useState(() => localStorage.getItem("qq-exchange-api-base") || "")
   const [liveFeed, setLiveFeed] = useState(false)
+  const [chartValues, setChartValues] = useState<number[]>([])
   const [apiKey, setApiKey] = useState(() => localStorage.getItem("qq-exchange-paper-key") || "")
   const [accessToken, setAccessToken] = useState("")
   const [authEmail, setAuthEmail] = useState("")
   const [authPassword, setAuthPassword] = useState("")
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState<"signIn" | "signUp">("signIn")
   const [authUserEmail, setAuthUserEmail] = useState("")
-  const [progress, setProgress] = useState<{ xp: number; level: number; badges: string[] } | null>(null)
+  const [, setProgress] = useState<{ xp: number; level: number; badges: string[] } | null>(null)
   const [balances, setBalances] = useState<{ asset: string; available_atoms: number; reserved_atoms: number }[]>([])
   const [side, setSide] = useState<"BUY" | "SELL">("BUY")
-  const [price, setPrice] = useState(String(Math.round(instruments[2].price * 10_000)))
+  const [price, setPrice] = useState("")
   const [priceDirty, setPriceDirty] = useState(false)
   const [quantity, setQuantity] = useState("2")
   const [orderId, setOrderId] = useState("")
@@ -44,7 +80,17 @@ export default function App() {
   const [apiMessage, setApiMessage] = useState("")
 
   const filtered = useMemo(() => markets.filter(x => x.symbol.toLowerCase().includes(query.toLowerCase()) || x.name.toLowerCase().includes(query.toLowerCase())), [markets, query])
-  useEffect(() => { if (!priceDirty) setPrice(String(Math.round(instrument.price * 10_000))) }, [instrument, priceDirty])
+  useEffect(() => { if (!priceDirty) setPrice(instrument.price > 0 ? String(Math.round(instrument.price * 10_000)) : "") }, [instrument, priceDirty])
+  useEffect(() => {
+    let active = true
+    const intervals: Record<string, string> = { "1D": "15m", "1W": "2h", "1M": "12h", "3M": "1d", "1Y": "1w" }
+    const binanceSymbol = instrument.symbol.replace("-", "")
+    void fetch(`https://api.binance.com/api/v3/klines?symbol=${binanceSymbol}&interval=${intervals[timeframe]}&limit=70`)
+      .then(response => { if (!response.ok) throw new Error(`Binance history returned ${response.status}`); return response.json() })
+      .then((rows: unknown[][]) => { if (active) setChartValues(rows.map(row => Number(row[4])).filter(Number.isFinite)) })
+      .catch(() => { if (active) setChartValues([]) })
+    return () => { active = false }
+  }, [instrument.symbol, timeframe])
   useEffect(() => {
     if (!supabaseClient) return
     let active = true
@@ -61,60 +107,64 @@ export default function App() {
     return () => { active = false; subscription.unsubscribe() }
   }, [])
   useEffect(() => {
+    setLiveFeed(false); setBook(null); setTrades([])
     let socket: WebSocket | undefined
     let reconnectTimer = 0
     let attempt = 0
     let closed = false
     const marketNames: Record<string, string> = { BTCUSDT: "BTC-USDT", ETHUSDT: "ETH-USDT", SOLUSDT: "SOL-USDT", XRPUSDT: "XRP-USDT" }
     const connect = () => {
-      socket = new WebSocket("wss://stream.binance.com:9443/stream?streams=btcusdt@ticker/ethusdt@ticker/solusdt@ticker/xrpusdt@ticker")
+      const streamNames = Object.keys(marketNames).flatMap(symbol => [`${symbol.toLowerCase()}@ticker`, `${symbol.toLowerCase()}@depth5@100ms`, `${symbol.toLowerCase()}@trade`])
+      socket = new WebSocket(`wss://stream.binance.com:9443/stream?streams=${streamNames.join("/")}`)
       socket.onopen = () => { attempt = 0; setLiveFeed(true) }
       socket.onmessage = event => {
         try {
           const message = JSON.parse(String(event.data))
-          const ticker = message.data
-          const symbol = marketNames[String(ticker?.s || "").toUpperCase()]
+          const payload = message.data
+          const streamSymbol = String(message.stream || "").split("@")[0].toUpperCase()
+          const symbol = marketNames[String(payload?.s || streamSymbol).toUpperCase()]
           if (!symbol) return
-          const next = { symbol, price: Number(ticker.c), change: Number(ticker.P), open: Number(ticker.o), high: Number(ticker.h), low: Number(ticker.l), volume: Number(ticker.q).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 }) }
-          if (!Number.isFinite(next.price)) return
-          setMarkets(current => current.map(item => item.symbol === symbol ? { ...item, ...next } : item))
-          setInstrument(current => current.symbol === symbol ? { ...current, ...next } : current)
+          if (payload?.e === "24hrTicker") {
+            const next = { symbol, price: Number(payload.c), change: Number(payload.P), open: Number(payload.o), high: Number(payload.h), low: Number(payload.l), volume: Number(payload.q).toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 }) }
+            if (!Number.isFinite(next.price) || next.price <= 0) return
+            setMarkets(current => current.map(item => item.symbol === symbol ? { ...item, ...next } : item))
+            setInstrument(current => current.symbol === symbol ? { ...current, ...next } : current)
+            if (symbol === instrument.symbol) setChartValues(current => current.length ? [...current.slice(0, -1), next.price] : [next.price])
+          } else if (payload?.bids && payload?.asks) {
+            const toLevels = (levels: string[][], side: "asks" | "bids") => levels.map(([p, q]) => ({ price_ticks: Math.round(Number(p) * 10_000), quantity_atoms: Math.round(Number(q) * 100_000_000), orders: 0 })).sort((a, b) => side === "asks" ? a.price_ticks - b.price_ticks : b.price_ticks - a.price_ticks)
+            if (symbol === instrument.symbol) setBook({ asks: toLevels(payload.asks, "asks"), bids: toLevels(payload.bids, "bids") })
+          } else if (payload?.e === "trade") {
+            if (symbol === instrument.symbol) setTrades(current => [{ symbol, price_ticks: Math.round(Number(payload.p) * 10_000), quantity_atoms: Math.round(Number(payload.q) * 100_000_000) }, ...current].slice(0, 10))
+          }
         } catch { /* Ignore malformed or partial provider frames. */ }
       }
       socket.onerror = () => socket?.close()
       socket.onclose = () => {
         setLiveFeed(false)
         if (closed) return
+        setMarkets(current => current.map(item => ({ ...item, price: 0, change: 0, open: 0, high: 0, low: 0, volume: "—" })))
+        setBook(null); setTrades([])
         attempt += 1
         reconnectTimer = window.setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5)) + Math.random() * 800)
       }
     }
     connect()
     return () => { closed = true; window.clearTimeout(reconnectTimer); socket?.close() }
-  }, [])
+  }, [instrument.symbol])
 
-  function chartPath(seed: number) {
-    const points: [number, number][] = []; let value = 120
-    for (let i = 0; i < 70; i++) { value += Math.sin(i * 12.9 + seed) * 5.4 + Math.sin(i * .33 + seed) * 2.5 + Math.sin(i * .11 + seed) * 2.8 + .15; points.push([i * 10, value]) }
-    const lo = Math.min(...points.map(p => p[1])) - 5, hi = Math.max(...points.map(p => p[1])) + 5
-    return points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${(220 - (y - lo) / (hi - lo) * 195).toFixed(1)}`).join(" ")
-  }
-  function sampleRows() {
-    const step = instrument.price < 1 ? .0002 : instrument.price * .00018
-    const levels = (direction: number) => Array.from({ length: 5 }, (_, i) => ({ price_ticks: Math.round((instrument.price + direction * step * (i + 1)) * 10000), quantity_atoms: (i + 2) * 2, orders: i + 1 }))
-    setBook({ asks: levels(1), bids: levels(-1) })
-    setTrades(Array.from({ length: 5 }, (_, i) => ({ symbol: instrument.symbol, price_ticks: Math.round(instrument.price * (1 + (i - 2) * .00012) * 10000), quantity_atoms: (i + 1) * 3 })))
+  function chartPath() {
+    if (!chartValues.length) return ""
+    const lo = Math.min(...chartValues), hi = Math.max(...chartValues), span = hi - lo || 1
+    return chartValues.map((value, i) => `${i ? "L" : "M"}${(i * 700 / Math.max(1, chartValues.length - 1)).toFixed(1)},${(220 - (value - lo) / span * 195).toFixed(1)}`).join(" ")
   }
   async function refresh() {
     const base = apiBase.trim().replace(/\/$/, "")
-    if (!base) { setConnected(false); setApiMessage("Sample prices and book · API not connected"); sampleRows(); return }
+    if (!base) { setConnected(false); setApiMessage("Paper-trading API not connected."); return }
     try {
-      const symbol = encodeURIComponent(instrument.symbol)
-      const [br, tr] = await Promise.all([fetch(`${base}/api/book?symbol=${symbol}`), fetch(`${base}/api/trades?symbol=${symbol}`)])
-      if (!br.ok || !tr.ok) throw new Error(`API returned ${br.status}/${tr.status}`)
-      const nextBook = await br.json(); const nextTrades = await tr.json()
-      setBook(nextBook); setTrades(nextTrades); setConnected(true); setApiMessage("Connected to paper-trading API")
-    } catch (error) { setConnected(false); setApiMessage(`API unavailable · ${String(error)}`); sampleRows() }
+      const response = await fetch(`${base}/healthz`)
+      if (!response.ok) throw new Error(`API returned ${response.status}`)
+      setConnected(true); setApiMessage("Paper-trading API connected")
+    } catch (error) { setConnected(false); setApiMessage(`Paper-trading API unavailable · ${String(error)}`) }
   }
   useEffect(() => { void refresh(); if (!apiBase) return; const id = window.setInterval(() => void refresh(), 5000); return () => window.clearInterval(id) }, [instrument, apiBase])
   useEffect(() => { const base = apiBase.trim().replace(/\/$/, ""); if (!base || (!accessToken && !apiKey)) return; void loadAccountState(base) }, [apiBase, apiKey, accessToken])
@@ -157,23 +207,26 @@ export default function App() {
       : await supabaseClient.auth.signInWithPassword({ email: authEmail.trim(), password: authPassword })
     if (result.error) { setApiMessage(result.error.message); return }
     if (mode === "signUp" && !result.data.session) setApiMessage("Account created. Confirm your email, then sign in.")
-    else setApiMessage(mode === "signUp" ? "Account created. Create your 1,000,000 USDT paper account." : "Signed in. Create or load your paper account.")
+    else { setApiMessage(mode === "signUp" ? "Account created. Create your 1,000,000 USDT paper account." : "Signed in. Create or load your paper account."); setAuthOpen(false) }
   }
   async function signOut() { if (supabaseClient) await supabaseClient.auth.signOut(); setAccessToken(""); setAuthUserEmail(""); setProgress(null); setApiMessage("Signed out.") }
-  const path = chartPath(markets.findIndex(item => item.symbol === instrument.symbol) + timeframe.length)
+  const path = chartPath()
 
   return <div className="min-h-screen bg-background text-foreground">
-    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span> exchange</a><nav className="topnav"><a className="active" href="#market">Market</a><a href="#orders">Orders</a><a href="#trades">Trade book</a></nav><div className="top-account"><span>{accessToken ? `${authUserEmail} · Level ${progress?.level ?? 1}` : apiKey ? `Level ${progress?.level ?? 1} · ${progress?.xp ?? 0} XP` : "Paper account"}</span><Button size="sm" onClick={() => void createPaperAccount()}>{apiKey ? "Paper account" : "Create paper account"}</Button><span className="account-avatar">MD</span></div></header>
-    <main className="workspace"><section className="market-strip">{markets.map(asset => <div className="index-cell" key={asset.symbol}><strong>{asset.symbol}&nbsp; <span className={asset.change >= 0 ? "positive" : "negative"}>{money(asset.price)}&nbsp; {asset.change >= 0 ? "+" : ""}{asset.change.toFixed(2)}%</span></strong><small>{liveFeed ? "LIVE SPOT · BINANCE" : "SAMPLE · FEED OFFLINE"}</small></div>)}</section>
+    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span><span>EXCHANGE</span></a><div className="top-context"><span className={liveFeed ? "feed-light live" : "feed-light"} />{liveFeed ? "LIVE MARKET DATA" : "CONNECTING TO MARKETS"}</div><div className="top-account"><span>{accessToken ? authUserEmail : "PAPER TRADING"}</span>{accessToken ? <Button size="sm" variant="outline" onClick={() => void signOut()}>Sign out</Button> : <><Button size="sm" variant="outline" onClick={() => { setAuthMode("signIn"); setAuthOpen(true) }}>Sign in</Button><Button size="sm" onClick={() => { setAuthMode("signUp"); setAuthOpen(true) }}>Create account</Button></>}<Button size="sm" className="account-create" onClick={() => void createPaperAccount()}>{balances.length ? "Paper account" : "Create $1M account"}</Button></div></header>
+    <aside className="dashboard-sidebar"><div className="sidebar-eyebrow">TRADING DESK</div><a className="sidebar-link active" href="#market"><LayoutDashboard/> Overview</a><a className="sidebar-link" href="#markets"><LineChart/> Live markets</a><a className="sidebar-link" href="#trades"><CandlestickChart/> Activity</a><a className="sidebar-link" href="#orders"><ListOrdered/> Place order</a><a className="sidebar-link" href="#account"><WalletCards/> Account</a><div className="sidebar-spacer"/><div className="sidebar-status"><span className={liveFeed ? "feed-light live" : "feed-light"}/>{liveFeed ? "BINANCE CONNECTED" : "RECONNECTING"}</div><a className="sidebar-link" href="#settings"><Settings2/> Settings</a></aside>
+    <main className="workspace"><section className="market-strip">{markets.map(asset => <div className="index-cell" key={asset.symbol}><strong>{asset.symbol}&nbsp; <span className={asset.change >= 0 ? "positive" : "negative"}>{money(asset.price)}&nbsp; {asset.change >= 0 ? "+" : ""}{asset.change.toFixed(2)}%</span></strong><small>{liveFeed ? "LIVE SPOT · BINANCE" : "CONNECTING · BINANCE"}</small></div>)}</section>
+      <LiveIndices />
       <div className="page-heading" id="market"><h1>Market overview <Badge variant="secondary" className="ml-2 align-middle text-[9px] uppercase tracking-wider">Paper trading</Badge></h1><div className="api-connect"><Input aria-label="Backend API URL" placeholder="Backend API URL" value={apiBase} onChange={e => setApiBase(e.target.value)} className="h-9 bg-zinc-900 text-xs"/><Button size="sm" onClick={() => { const clean = apiBase.trim().replace(/\/$/, ""); setApiBase(clean); localStorage.setItem("qq-exchange-api-base", clean); setOrderStatus(clean ? "Connecting to paper-trading API…" : "Enter a backend API URL."); void refresh() }}>Connect API</Button></div></div>
       <div className="terminal-grid"><Card className="terminal-card watch-panel"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="text-sm font-medium">Watchlist</CardTitle><Badge variant="outline" className="text-[9px] text-muted-foreground">{filtered.length} / 50</Badge></CardHeader><div className="watch-search"><div className="relative"><Search className="absolute left-2 top-2.5 size-3.5 text-muted-foreground"/><Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search symbol" className="h-8 pl-7 text-xs" aria-label="Search instruments"/></div></div>{filtered.map(item => <button type="button" key={item.symbol} className={`watch-entry text-left ${item.symbol === instrument.symbol ? "selected" : ""}`} onClick={() => { setPriceDirty(false); setInstrument(item) }}><span><span className="watch-symbol block">{item.symbol}</span><small>{item.name}</small></span><span className="watch-quote">{money(item.price)}<br/><small className={item.change >= 0 ? "positive" : "negative"}>{item.change > 0 ? "+" : ""}{item.change}%</small></span></button>)}</Card>
-        <div className="center-stack"><Card className="terminal-card"><div className="chart-head"><div><div className="asset-title">{instrument.name}</div><div className="asset-sub">{instrument.symbol} · Crypto</div></div><div className="last-quote">{money(instrument.price)}<div className={`last-change ${instrument.change >= 0 ? "positive" : "negative"}`}>{instrument.change > 0 ? "+" : ""}{instrument.change}% today</div></div></div><Separator/><div className="flex items-center justify-between px-3 py-2"><Tabs value={timeframe} onValueChange={setTimeframe}><TabsList className="h-7 rounded bg-transparent p-0"><TabsTrigger value="1D" className="h-7 px-2 text-[10px]">1D</TabsTrigger><TabsTrigger value="1W" className="h-7 px-2 text-[10px]">1W</TabsTrigger><TabsTrigger value="1M" className="h-7 px-2 text-[10px]">1M</TabsTrigger><TabsTrigger value="3M" className="h-7 px-2 text-[10px]">3M</TabsTrigger><TabsTrigger value="1Y" className="h-7 px-2 text-[10px]">1Y</TabsTrigger></TabsList></Tabs><Badge variant={connected ? "default" : "outline"} className="text-[8px] tracking-wide">{liveFeed ? "LIVE SPOT DATA" : "SAMPLE · FEED OFFLINE"}</Badge></div><div className="chart-box"><svg viewBox="0 0 700 240" preserveAspectRatio="none" role="img" aria-label={`${timeframe} illustrative price chart`}><defs><linearGradient id="chartArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#387ed1" stopOpacity=".19"/><stop offset="1" stopColor="#387ed1" stopOpacity="0"/></linearGradient></defs><g stroke="#edf0f3" strokeWidth="1"><path d="M0 45H700M0 95H700M0 145H700M0 195H700"/></g><path d={`${path} L690,240 L0,240 Z`} fill="url(#chartArea)"/><path d={path} fill="none" stroke="#387ed1" strokeWidth="2.3" vectorEffect="non-scaling-stroke"/><path d="M0 116H700" stroke="#c9d3df" strokeDasharray="4 5"/></svg></div><div className="chart-times"><span>09:00</span><span>11:00</span><span>13:00</span><span>15:00</span><span>17:00</span></div><Separator/><div className="stat-strip"><div><small>Open</small><b>{money(instrument.open)}</b></div><div><small>High</small><b>{money(instrument.high)}</b></div><div><small>Low</small><b>{money(instrument.low)}</b></div><div><small>Volume</small><b>{instrument.volume}</b></div></div></Card>
-            <div className="lower-grid"><Card className="terminal-card"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="flex items-center gap-2 text-xs"><BarChart3 className="size-3.5 text-primary"/>Market depth</CardTitle><Button variant="ghost" size="icon" className="size-7" onClick={() => void refresh()} aria-label="Refresh data"><RefreshCw className="size-3.5"/></Button></CardHeader><div className="depth-columns"><div><h3>Sell orders</h3>{book?.asks?.slice(0,5).map((level,i)=><div className="depth-row" style={{ "--depth": `${82-i*14}%`, "--depth-color": "#df514c" } as CSSProperties} key={`a${i}`}><span className="negative">{money(level.price_ticks / 10000)}</span><span>{level.quantity_atoms}</span></div>)}</div><div><h3>Buy orders</h3>{book?.bids?.slice(0,5).map((level,i)=><div className="depth-row" style={{ "--depth": `${82-i*14}%`, "--depth-color": "#16a085" } as CSSProperties} key={`b${i}`}><span className="positive">{money(level.price_ticks / 10000)}</span><span>{level.quantity_atoms}</span></div>)}</div></div><div className="mid-price"><strong>{money(instrument.price)}</strong>{connected ? `${instrument.symbol} · live paper book` : "Sample book · illustrative data"}</div></Card>
-            <Card className="terminal-card" id="trades"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="flex items-center gap-2 text-xs"><Activity className="size-3.5 text-primary"/>Recent trades</CardTitle><Badge variant="outline" className="text-[8px]">{connected ? "PAPER" : "DEMO"}</Badge></CardHeader><table className="trade-table"><thead><tr><th>Instrument</th><th>Price</th><th>Qty</th></tr></thead><tbody>{trades.slice(0,6).map((trade,i)=><tr key={`${trade.symbol}-${i}`}><td>{trade.symbol}</td><td className={i % 2 ? "negative" : "positive"}>{money(trade.price_ticks / 10000)}</td><td>{trade.quantity_atoms}</td></tr>)}</tbody></table></Card></div>
+        <div className="center-stack"><Card className="terminal-card"><div className="chart-head"><div><div className="asset-title">{instrument.name}</div><div className="asset-sub">{instrument.symbol} · LIVE BINANCE SPOT</div></div><div className="last-quote">{money(instrument.price)}<div className={`last-change ${instrument.change >= 0 ? "positive" : "negative"}`}>{instrument.change > 0 ? "+" : ""}{instrument.change}% today</div></div></div><Separator/><div className="flex items-center justify-between px-3 py-2"><Tabs value={timeframe} onValueChange={setTimeframe}><TabsList className="h-7 rounded bg-transparent p-0"><TabsTrigger value="1D" className="h-7 px-2 text-[10px]">1D</TabsTrigger><TabsTrigger value="1W" className="h-7 px-2 text-[10px]">1W</TabsTrigger><TabsTrigger value="1M" className="h-7 px-2 text-[10px]">1M</TabsTrigger><TabsTrigger value="3M" className="h-7 px-2 text-[10px]">3M</TabsTrigger><TabsTrigger value="1Y" className="h-7 px-2 text-[10px]">1Y</TabsTrigger></TabsList></Tabs><Badge variant={connected ? "default" : "outline"} className="text-[8px] tracking-wide">{liveFeed ? "LIVE SPOT DATA" : "CONNECTING · BINANCE"}</Badge></div><div className="chart-box"><svg viewBox="0 0 700 240" preserveAspectRatio="none" role="img" aria-label={`${timeframe} Binance live market price chart`}><defs><linearGradient id="chartArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#387ed1" stopOpacity=".19"/><stop offset="1" stopColor="#387ed1" stopOpacity="0"/></linearGradient></defs><g stroke="#edf0f3" strokeWidth="1"><path d="M0 45H700M0 95H700M0 145H700M0 195H700"/></g>{path && <><path d={`${path} L690,240 L0,240 Z`} fill="url(#chartArea)"/><path d={path} fill="none" stroke="#d8fa3e" strokeWidth="2.3" vectorEffect="non-scaling-stroke"/></>}<path d="M0 116H700" stroke="#c9d3df" strokeDasharray="4 5"/></svg></div><div className="chart-times"><span>{timeframe === "1D" ? "24h ago" : timeframe + " ago"}</span><span>Historical</span><span>Historical</span><span>Historical</span><span>Now</span></div><Separator/><div className="stat-strip"><div><small>Open</small><b>{money(instrument.open)}</b></div><div><small>High</small><b>{money(instrument.high)}</b></div><div><small>Low</small><b>{money(instrument.low)}</b></div><div><small>Volume</small><b>{instrument.volume}</b></div></div></Card>
+            <div className="lower-grid"><Card className="terminal-card"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="flex items-center gap-2 text-xs"><BarChart3 className="size-3.5 text-primary"/>Live market depth</CardTitle><Button variant="ghost" size="icon" className="size-7" onClick={() => void refresh()} aria-label="Refresh data"><RefreshCw className="size-3.5"/></Button></CardHeader><div className="depth-columns"><div><h3>Sell orders</h3>{book?.asks?.slice(0,5).map((level,i)=><div className="depth-row" style={{ "--depth": `${82-i*14}%`, "--depth-color": "#df514c" } as CSSProperties} key={`a${i}`}><span className="negative">{money(level.price_ticks / 10000)}</span><span>{(level.quantity_atoms / 100000000).toFixed(5)}</span></div>)}</div><div><h3>Buy orders</h3>{book?.bids?.slice(0,5).map((level,i)=><div className="depth-row" style={{ "--depth": `${82-i*14}%`, "--depth-color": "#16a085" } as CSSProperties} key={`b${i}`}><span className="positive">{money(level.price_ticks / 10000)}</span><span>{(level.quantity_atoms / 100000000).toFixed(5)}</span></div>)}</div></div><div className="mid-price"><strong>{money(instrument.price)}</strong>{instrument.symbol + " · Binance live depth"}</div></Card>
+            <Card className="terminal-card" id="trades"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="flex items-center gap-2 text-xs"><Activity className="size-3.5 text-primary"/>Recent trades</CardTitle><Badge variant="outline" className="text-[8px]">{"BINANCE"}</Badge></CardHeader><table className="trade-table"><thead><tr><th>Instrument</th><th>Price</th><th>Qty</th></tr></thead><tbody>{trades.slice(0,6).map((trade,i)=><tr key={`${trade.symbol}-${i}`}><td>{trade.symbol}</td><td className={i % 2 ? "negative" : "positive"}>{money(trade.price_ticks / 10000)}</td><td>{(trade.quantity_atoms / 100000000).toFixed(5)}</td></tr>)}</tbody></table></Card></div>
         </div>
-        <aside className="right-stack">{supabaseAuthConfigured && <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Supabase account</CardTitle></CardHeader><CardContent className="space-y-2 p-3">{accessToken ? <><p className="text-xs text-muted-foreground">Signed in as {authUserEmail}</p><Button size="sm" variant="outline" className="w-full" onClick={() => void signOut()}>Sign out</Button></> : <><Input type="email" autoComplete="email" placeholder="Email" aria-label="Account email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} className="h-8 text-xs"/><Input type="password" autoComplete="current-password" minLength={8} placeholder="Password (8+ characters)" aria-label="Account password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} className="h-8 text-xs"/><div className="grid grid-cols-2 gap-2"><Button size="sm" variant="outline" onClick={() => void authenticate("signIn")}>Sign in</Button><Button size="sm" onClick={() => void authenticate("signUp")}>Sign up</Button></div><p className="text-[10px] text-muted-foreground">Email confirmation follows your Supabase Auth settings.</p></>}</CardContent></Card>}{balances.length > 0 && <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Paper balances</CardTitle></CardHeader><CardContent className="space-y-2 p-3">{balances.map(balance => <div key={balance.asset} className="flex justify-between text-xs"><span className="font-medium">{balance.asset}</span><span>{balance.asset === "USDT" ? (balance.available_atoms / 10_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (balance.available_atoms / 100_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })} available</span></div>)}</CardContent></Card>}<Card className="terminal-card" id="orders"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="text-sm font-medium">Place order</CardTitle><Badge variant="secondary" className="text-[9px]">PAPER</Badge></CardHeader><form className="ticket-content" onSubmit={submitOrder}><div className="side-toggle"><Button type="button" variant={side === "BUY" ? "default" : "outline"} className={side === "BUY" ? "bg-emerald-600 hover:bg-emerald-700" : ""} onClick={() => setSide("BUY")}><ArrowDown/> Buy</Button><Button type="button" variant={side === "SELL" ? "destructive" : "outline"} onClick={() => setSide("SELL")}><ArrowUp/> Sell</Button></div><div className="ticket-field"><label htmlFor="order-symbol">Instrument</label><Input id="order-symbol" value={instrument.symbol} readOnly className="h-9 bg-muted/40 text-xs"/></div><div className="ticket-field"><label htmlFor="price">Limit price (ticks)</label><Input id="price" type="number" min="1" step="1" value={price} onChange={e => { setPriceDirty(true); setPrice(e.target.value) }} required className="h-9 text-xs"/></div><div className="ticket-field"><label htmlFor="quantity">Quantity (atoms)</label><Input id="quantity" type="number" min="1" step="1" value={quantity} onChange={e => setQuantity(e.target.value)} required className="h-9 text-xs"/></div><div className="ticket-footer"><span>Order type</span><span className="font-medium">LIMIT · DAY</span></div><Button type="submit" className={`w-full ${side === "BUY" ? "bg-emerald-600 hover:bg-emerald-700" : ""}`}>{side === "BUY" ? "Buy" : "Sell"} {instrument.symbol} <ChevronDown className="size-3.5"/></Button><p className="order-status" role="status">{orderStatus}</p><p className="text-[9px] text-muted-foreground">{apiMessage}</p></form></Card>
-          <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Cancel open order</CardTitle></CardHeader><CardContent className="flex gap-2 p-3"><Input placeholder="Order ID" aria-label="Order ID" value={orderId} onChange={e => setOrderId(e.target.value)} className="h-8 text-xs"/><Button variant="outline" size="sm" onClick={() => void cancelOrder()}>Cancel</Button></CardContent><p className="order-status px-3 pb-2" role="status">{cancelStatus}</p></Card><p className="terminal-footer">QQ Exchange · SOL-USDT and the watchlist use live public Binance Spot prices. The chart path, book, and trades are illustrative until a paper API is connected. Orders are simulated only; no real funds or Solana transactions are used.</p></aside>
+        <aside className="right-stack">{supabaseAuthConfigured && <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Supabase account</CardTitle></CardHeader><CardContent className="space-y-2 p-3">{accessToken ? <><p className="text-xs text-muted-foreground">Signed in as {authUserEmail}</p><Button size="sm" variant="outline" className="w-full" onClick={() => void signOut()}>Sign out</Button></> : <><p className="text-xs text-muted-foreground">Sign in to save your paper account and trades.</p><Button size="sm" className="w-full" onClick={() => { setAuthMode("signIn"); setAuthOpen(true) }}>Sign in / create account</Button></>}</CardContent></Card>}{balances.length > 0 && <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Paper balances</CardTitle></CardHeader><CardContent className="space-y-2 p-3">{balances.map(balance => <div key={balance.asset} className="flex justify-between text-xs"><span className="font-medium">{balance.asset}</span><span>{balance.asset === "USDT" ? (balance.available_atoms / 10_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (balance.available_atoms / 100_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })} available</span></div>)}</CardContent></Card>}<Card className="terminal-card" id="orders"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="text-sm font-medium">Place order</CardTitle><Badge variant="secondary" className="text-[9px]">PAPER</Badge></CardHeader><form className="ticket-content" onSubmit={submitOrder}><div className="side-toggle"><Button type="button" variant={side === "BUY" ? "default" : "outline"} className={side === "BUY" ? "bg-emerald-600 hover:bg-emerald-700" : ""} onClick={() => setSide("BUY")}><ArrowDown/> Buy</Button><Button type="button" variant={side === "SELL" ? "destructive" : "outline"} onClick={() => setSide("SELL")}><ArrowUp/> Sell</Button></div><div className="ticket-field"><label htmlFor="order-symbol">Instrument</label><Input id="order-symbol" value={instrument.symbol} readOnly className="h-9 bg-muted/40 text-xs"/></div><div className="ticket-field"><label htmlFor="price">Limit price (ticks)</label><Input id="price" type="number" min="1" step="1" value={price} onChange={e => { setPriceDirty(true); setPrice(e.target.value) }} required className="h-9 text-xs"/></div><div className="ticket-field"><label htmlFor="quantity">Quantity (atoms)</label><Input id="quantity" type="number" min="1" step="1" value={quantity} onChange={e => setQuantity(e.target.value)} required className="h-9 text-xs"/></div><div className="ticket-footer"><span>Order type</span><span className="font-medium">LIMIT · DAY</span></div><Button type="submit" className={`w-full ${side === "BUY" ? "bg-emerald-600 hover:bg-emerald-700" : ""}`}>{side === "BUY" ? "Buy" : "Sell"} {instrument.symbol} <ChevronDown className="size-3.5"/></Button><p className="order-status" role="status">{orderStatus}</p><p className="text-[9px] text-muted-foreground">{apiMessage}</p></form></Card>
+          <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Cancel open order</CardTitle></CardHeader><CardContent className="flex gap-2 p-3"><Input placeholder="Order ID" aria-label="Order ID" value={orderId} onChange={e => setOrderId(e.target.value)} className="h-8 text-xs"/><Button variant="outline" size="sm" onClick={() => void cancelOrder()}>Cancel</Button></CardContent><p className="order-status px-3 pb-2" role="status">{cancelStatus}</p></Card><p className="terminal-footer">QQ Exchange · Live public Binance Spot quotes, candles, depth and trade tape. Paper orders use simulated balances only; no real funds or Solana transactions.</p></aside>
       </div>
     </main>
+    <Dialog open={authOpen} onOpenChange={setAuthOpen}><DialogContent className="auth-dialog"><DialogHeader><DialogTitle className="text-2xl font-black uppercase">{authMode === "signIn" ? "Welcome back" : "Create account"}</DialogTitle><DialogDescription>Create your account to open a one-million-USDT simulated trading wallet.</DialogDescription></DialogHeader><div className="grid gap-3"><Input type="email" autoComplete="email" placeholder="Email" aria-label="Account email" value={authEmail} onChange={e => setAuthEmail(e.target.value)}/><Input type="password" autoComplete={authMode === "signIn" ? "current-password" : "new-password"} minLength={8} placeholder="Password (8+ characters)" aria-label="Account password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}/><Button onClick={() => void authenticate(authMode)}>{authMode === "signIn" ? "Sign in" : "Create account"}</Button><p className="text-xs text-muted-foreground" role="status">{apiMessage}</p><button className="auth-switch" onClick={() => setAuthMode(authMode === "signIn" ? "signUp" : "signIn")}>{authMode === "signIn" ? "New here? Create an account" : "Already registered? Sign in"}</button></div></DialogContent></Dialog>
   </div>
 }
