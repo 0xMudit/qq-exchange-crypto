@@ -7,11 +7,13 @@ two things that actually make an exchange hard: **determinism under failure** an
 "almost correct" money**. Every design decision below is defensible to an auditor, and the load model is
 stated up front so the scaling claims can be checked.
 
-> **Status:** A local paper-trading API, price-time limit book, and fsynced single-node command journal are implemented. The 1M connection and throughput figures below are design targets; they have not been measured. This prototype has no user accounts, balances, replication, or real-money support.
+> **Status:** A local paper-trading API, per-market price-time books, fsynced single-node journal, and optional Postgres-backed paper accounts with reserved balances and double-entry settlement are implemented. XP/levels/badges are derived from paper-trade records. The 1M connection and throughput figures below are design targets; they have not been measured. This prototype has no distributed consensus, real funds, or production exchange support.
+
+> **Engineering docs:** Start at [docs/index.md](docs/index.md) for the complete system handbook, order lifecycle, ledger invariants, scale plan, and gamification rules. See [Operations](docs/OPERATIONS.md) for account setup and API runbooks.
 
 ## Run locally
 
-Requires Go 1.22 or newer.
+Requires Go 1.26 or newer.
 
 ```powershell
 go run ./cmd/api
@@ -43,7 +45,7 @@ curl.exe "http://localhost:8080/api/book?symbol=BTC-USDT"
 | `GET /api/trades?symbol=BTC-USDT` | Read the latest in-memory trade projection |
 | `GET /healthz` | Liveness and journal health |
 
-The journal defaults to `./data/exchange.wal`; set `WAL_PATH` to move it. Accepted order commands are fsynced before the API acknowledges them and replayed on restart. This is single-node durability, not replicated consensus or a financial ledger. Vercel can host a demo UI, while the matching engine needs a long-running backend and replicated storage before production use.
+The journal defaults to `./data/exchange.wal`; set `WAL_PATH` to move it. Accepted order commands are fsynced before the API acknowledges them and replayed on restart. `docker compose up --build` also starts local Postgres for account balances and double-entry paper settlement. This remains single-node durability, not replicated consensus or a production financial ledger. Vercel can host a demo UI, while the matching engine needs a long-running backend and replicated storage before production use.
 
 ### Demo UI and deployment
 

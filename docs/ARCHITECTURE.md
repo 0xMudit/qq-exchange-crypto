@@ -5,14 +5,17 @@ ledger postings, recovery, and the market-data protocol.
 
 ## Implemented slice and boundary
 
-The current code implements one process-wide serialized limit-order book, best-price/price-time matching,
-integer ticks and atoms, REST placement/cancel/book/trade endpoints, process-local idempotency keys, and a
-single-node JSON command WAL. The API fsyncs each accepted order or cancellation before replying and replays
-the same command stream on startup. WAL replay is covered by automated tests.
+The current code implements integer ticks/atoms, price-time matching with per-symbol locks and sequences,
+REST placement/cancel/book/trade endpoints, process-local idempotency keys, and a single-node JSON command
+WAL. When `DATABASE_URL` is configured, it also enables API-key paper accounts, balance reservations, and
+double-entry settlement/release in Postgres transactions. The API fsyncs accepted commands before reply and
+replays the log to rebuild books and idempotently retry ledger projections on startup. Gamification progress
+is derived from recorded paper orders and fills. See the [Engineering Handbook](index.md) and [Operations
+guide](OPERATIONS.md) for the exact path and limits.
 
-The quorum replication, Postgres ledger, account reservations, authentication, chain integration, and
-WebSocket market-data planes described below are planned architecture; they are not implemented. The local
-WAL demonstrates single-node recovery only and is not a multi-node ACID money system.
+Quorum replication, atomic distributed commit across the WAL and database, WebSocket market-data recovery,
+multinode market leadership, risk collars, and measured 1M concurrency are not implemented. The local WAL
+demonstrates single-node recovery only and is not a consensus system or production financial ledger.
 
 ---
 

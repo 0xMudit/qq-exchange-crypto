@@ -21,6 +21,8 @@ export default function App() {
   const [query, setQuery] = useState("")
   const [timeframe, setTimeframe] = useState("1D")
   const [apiBase, setApiBase] = useState(() => localStorage.getItem("qq-exchange-api-base") || "")
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem("qq-exchange-paper-key") || "")
+  const [progress, setProgress] = useState<{ xp: number; level: number; badges: string[] } | null>(null)
   const [side, setSide] = useState<"BUY" | "SELL">("BUY")
   const [price, setPrice] = useState(String(Math.round(instruments[0].price)))
   const [quantity, setQuantity] = useState("2")
@@ -59,27 +61,34 @@ export default function App() {
     } catch (error) { setConnected(false); setApiMessage(`API unavailable · ${String(error)}`); sampleRows() }
   }
   useEffect(() => { void refresh(); if (!apiBase) return; const id = window.setInterval(() => void refresh(), 5000); return () => window.clearInterval(id) }, [instrument, apiBase])
+  useEffect(() => { const base = apiBase.trim().replace(/\/$/, ""); if (!base || !apiKey) return; void fetch(`${base}/api/accounts/me/progress`, { headers: { "X-API-Key": apiKey } }).then(async response => { if (response.ok) setProgress(await response.json()) }).catch(() => undefined) }, [apiBase, apiKey])
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const base = apiBase.trim().replace(/\/$/, "")
     if (!base) { setOrderStatus("Connect an API first. No order was sent."); return }
     setOrderStatus("Submitting paper order…")
     try {
-      const response = await fetch(`${base}/api/orders`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ symbol: instrument.symbol, side, price_ticks: Number(price), quantity_atoms: Number(quantity) }) })
+      const response = await fetch(`${base}/api/orders`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), ...(apiKey ? { "X-API-Key": apiKey } : {}) }, body: JSON.stringify({ symbol: instrument.symbol, side, price_ticks: Number(price), quantity_atoms: Number(quantity) }) })
       const result = await response.json(); if (!response.ok) throw new Error(result.error || response.statusText)
-      setOrderId(result.order.id); setOrderStatus(`${result.order.status} · ${result.trades.length} fill(s) · order ${result.order.id}`); await refresh()
+      setOrderId(result.order.id); setOrderStatus(`${result.order.status} · ${result.trades.length} fill(s) · order ${result.order.id}`); await refresh(); if (apiKey) { const stats = await fetch(`${base}/api/accounts/me/progress`, { headers: { "X-API-Key": apiKey } }); if (stats.ok) setProgress(await stats.json()) }
     } catch (error) { setOrderStatus(`Order failed: ${String(error)}`) }
   }
   async function cancelOrder() {
     const base = apiBase.trim().replace(/\/$/, "")
     if (!orderId) { setCancelStatus("Enter an order ID first."); return }
     if (!base) { setCancelStatus("Connect an API to cancel an order."); return }
-    try { const response = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" }); const result = await response.json(); if (!response.ok) throw new Error(result.error || response.statusText); setCancelStatus(`${result.status} · ${result.id}`); await refresh() }
+    try { const response = await fetch(`${base}/api/orders/${encodeURIComponent(orderId)}`, { method: "DELETE", headers: apiKey ? { "X-API-Key": apiKey } : {} }); const result = await response.json(); if (!response.ok) throw new Error(result.error || response.statusText); setCancelStatus(`${result.status} · ${result.id}`); await refresh() }
     catch (error) { setCancelStatus(String(error)) }
+  }
+  async function createPaperAccount() {
+    const base = apiBase.trim().replace(/\/$/, "")
+    if (!base) { setApiMessage("Connect the backend first to create a paper account."); return }
+    try { const response = await fetch(`${base}/api/accounts`, { method: "POST" }); const result = await response.json(); if (!response.ok) throw new Error(result.error || response.statusText); setApiKey(result.api_key); localStorage.setItem("qq-exchange-paper-key", result.api_key); setApiMessage("Paper account ready · API key saved in this browser."); const data = await fetch(`${base}/api/accounts/me/progress`, { headers: { "X-API-Key": result.api_key } }); if (data.ok) setProgress(await data.json()) }
+    catch (error) { setApiMessage(`Account setup failed · ${String(error)}`) }
   }
   const path = chartPath(instruments.indexOf(instrument) + timeframe.length)
 
   return <div className="min-h-screen bg-background text-foreground">
-    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span> exchange</a><nav className="topnav"><a className="active" href="#market">Market</a><a href="#orders">Orders</a><a href="#trades">Trade book</a></nav><div className="top-account"><span>Paper account</span><span className="account-avatar">MD</span></div></header>
+    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span> exchange</a><nav className="topnav"><a className="active" href="#market">Market</a><a href="#orders">Orders</a><a href="#trades">Trade book</a></nav><div className="top-account"><span>{apiKey ? `Level ${progress?.level ?? 1} · ${progress?.xp ?? 0} XP` : "Paper account"}</span><Button size="sm" onClick={() => void createPaperAccount()}>{apiKey ? "New paper account" : "Create paper account"}</Button><span className="account-avatar">MD</span></div></header>
     <main className="workspace"><section className="market-strip"><div className="index-cell"><strong>NIFTY 50&nbsp; <span className="positive">24,812.05&nbsp; +0.42%</span></strong><small>INDICES · DEMO SNAPSHOT</small></div><div className="index-cell"><strong>SENSEX&nbsp; <span className="positive">81,308.45&nbsp; +0.36%</span></strong><small>INDICES · DEMO SNAPSHOT</small></div><div className="index-cell"><strong>BTC-USDT&nbsp; <span className="positive">67,482.10&nbsp; +1.28%</span></strong><small>CRYPTO · SAMPLE FEED</small></div><div className="index-cell"><strong>ETH-USDT&nbsp; <span className="negative">3,521.60&nbsp; −0.18%</span></strong><small>CRYPTO · SAMPLE FEED</small></div></section>
       <div className="page-heading" id="market"><h1>Market overview <Badge variant="secondary" className="ml-2 align-middle text-[9px] uppercase tracking-wider">Paper trading</Badge></h1><div className="api-connect"><Input aria-label="Backend API URL" placeholder="Backend API URL" value={apiBase} onChange={e => setApiBase(e.target.value)} className="h-9 bg-white text-xs"/><Button size="sm" onClick={() => { const clean = apiBase.trim().replace(/\/$/, ""); setApiBase(clean); localStorage.setItem("qq-exchange-api-base", clean); setOrderStatus(clean ? "Connecting to paper-trading API…" : "Enter a backend API URL."); void refresh() }}>Connect API</Button></div></div>
       <div className="terminal-grid"><Card className="terminal-card watch-panel"><CardHeader className="card-heading flex-row items-center justify-between space-y-0"><CardTitle className="text-sm font-medium">Watchlist</CardTitle><Badge variant="outline" className="text-[9px] text-muted-foreground">{filtered.length} / 50</Badge></CardHeader><div className="watch-search"><div className="relative"><Search className="absolute left-2 top-2.5 size-3.5 text-muted-foreground"/><Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search symbol" className="h-8 pl-7 text-xs" aria-label="Search instruments"/></div></div>{filtered.map(item => <button type="button" key={item.symbol} className={`watch-entry text-left ${item.symbol === instrument.symbol ? "selected" : ""}`} onClick={() => setInstrument(item)}><span><span className="watch-symbol block">{item.symbol}</span><small>{item.name}</small></span><span className="watch-quote">{money(item.price)}<br/><small className={item.change >= 0 ? "positive" : "negative"}>{item.change > 0 ? "+" : ""}{item.change}%</small></span></button>)}</Card>

@@ -1,4 +1,18 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: qq_exchange
+      POSTGRES_USER: qq_exchange
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
+    volumes:
+      - exchange-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qq_exchange -d qq_exchange"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
   exchange-api:
     build: .
     ports:
@@ -6,10 +20,15 @@ services:
     environment:
       PORT: "8080"
       WAL_PATH: /data/exchange.wal
+      DATABASE_URL: postgres://qq_exchange:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/qq_exchange?sslmode=disable
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-}
     volumes:
       - exchange-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   exchange-data:
+  exchange-postgres:
