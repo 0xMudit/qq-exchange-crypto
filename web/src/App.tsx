@@ -97,11 +97,11 @@ export default function App() {
     void supabaseClient.auth.getSession().then(({ data }) => {
       if (!active) return
       setAccessToken(data.session?.access_token ?? "")
-      setAuthUserEmail(data.session?.user.email ?? "")
+      setAuthUserEmail(data.session?.user.email ?? (data.session?.user.is_anonymous ? "Demo trader" : ""))
     })
     const { data: { subscription } } = supabaseClient.auth.onAuthStateChange((_event, session) => {
       setAccessToken(session?.access_token ?? "")
-      setAuthUserEmail(session?.user.email ?? "")
+      setAuthUserEmail(session?.user.email ?? (session?.user.is_anonymous ? "Demo trader" : ""))
       if (!session) setProgress(null)
     })
     return () => { active = false; subscription.unsubscribe() }
@@ -209,11 +209,18 @@ export default function App() {
     if (mode === "signUp" && !result.data.session) setApiMessage("Account created. Confirm your email, then sign in.")
     else { setApiMessage(mode === "signUp" ? "Account created. Create your 1,000,000 USDT paper account." : "Signed in. Create or load your paper account."); setAuthOpen(false) }
   }
-  async function signOut() { if (supabaseClient) await supabaseClient.auth.signOut(); setAccessToken(""); setAuthUserEmail(""); setProgress(null); setApiMessage("Signed out.") }
+  async function continueAsDemo() {
+    if (!supabaseClient) { setApiMessage("Supabase auth is not configured in this deployment."); return }
+    setApiMessage("Starting your demo trading session…")
+    const { error } = await supabaseClient.auth.signInAnonymously()
+    if (error) { setApiMessage(`Demo sign-in unavailable · ${error.message}`); return }
+    setApiMessage("Demo session ready. Create your $1,000,000 simulated trading account.")
+    setAuthOpen(false)
+  }  async function signOut() { if (supabaseClient) await supabaseClient.auth.signOut(); setAccessToken(""); setAuthUserEmail(""); setProgress(null); setApiMessage("Signed out.") }
   const path = chartPath()
 
   return <div className="min-h-screen bg-background text-foreground">
-    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span><span>EXCHANGE</span></a><div className="top-context"><span className={liveFeed ? "feed-light live" : "feed-light"} />{liveFeed ? "LIVE MARKET DATA" : "CONNECTING TO MARKETS"}</div><div className="top-account"><span>{accessToken ? authUserEmail : "PAPER TRADING"}</span>{accessToken ? <Button size="sm" variant="outline" onClick={() => void signOut()}>Sign out</Button> : <><Button size="sm" variant="outline" onClick={() => { setAuthMode("signIn"); setAuthOpen(true) }}>Sign in</Button><Button size="sm" onClick={() => { setAuthMode("signUp"); setAuthOpen(true) }}>Create account</Button></>}<Button size="sm" className="account-create" onClick={() => void createPaperAccount()}>{balances.length ? "Paper account" : "Create $1M account"}</Button></div></header>
+    <header className="topbar"><a className="qq-brand" href="#market"><span className="qq-logo">QQ</span><span>EXCHANGE</span></a><div className="top-context"><span className={liveFeed ? "feed-light live" : "feed-light"} />{liveFeed ? "LIVE MARKET DATA" : "CONNECTING TO MARKETS"}</div><div className="top-account"><span>{accessToken ? authUserEmail : "PAPER TRADING"}</span>{accessToken ? <Button size="sm" variant="outline" onClick={() => void signOut()}>Sign out</Button> : <><Button size="sm" variant="secondary" onClick={() => void continueAsDemo()}>Try demo</Button><Button size="sm" variant="outline" onClick={() => { setAuthMode("signIn"); setAuthOpen(true) }}>Sign in</Button><Button size="sm" onClick={() => { setAuthMode("signUp"); setAuthOpen(true) }}>Create account</Button></>}<Button size="sm" className="account-create" onClick={() => void createPaperAccount()}>{balances.length ? "Paper account" : "Create $1M account"}</Button></div></header>
     <aside className="dashboard-sidebar"><div className="sidebar-eyebrow">TRADING DESK</div><a className="sidebar-link active" href="#market"><LayoutDashboard/> Overview</a><a className="sidebar-link" href="#markets"><LineChart/> Live markets</a><a className="sidebar-link" href="#trades"><CandlestickChart/> Activity</a><a className="sidebar-link" href="#orders"><ListOrdered/> Place order</a><a className="sidebar-link" href="#account"><WalletCards/> Account</a><div className="sidebar-spacer"/><div className="sidebar-status"><span className={liveFeed ? "feed-light live" : "feed-light"}/>{liveFeed ? "BINANCE CONNECTED" : "RECONNECTING"}</div><a className="sidebar-link" href="#settings"><Settings2/> Settings</a></aside>
     <main className="workspace"><section className="market-strip">{markets.map(asset => <div className="index-cell" key={asset.symbol}><strong>{asset.symbol}&nbsp; <span className={asset.change >= 0 ? "positive" : "negative"}>{money(asset.price)}&nbsp; {asset.change >= 0 ? "+" : ""}{asset.change.toFixed(2)}%</span></strong><small>{liveFeed ? "LIVE SPOT · BINANCE" : "CONNECTING · BINANCE"}</small></div>)}</section>
       <LiveIndices />
@@ -227,6 +234,6 @@ export default function App() {
           <Card className="terminal-card"><CardHeader className="card-heading"><CardTitle className="text-xs font-medium">Cancel open order</CardTitle></CardHeader><CardContent className="flex gap-2 p-3"><Input placeholder="Order ID" aria-label="Order ID" value={orderId} onChange={e => setOrderId(e.target.value)} className="h-8 text-xs"/><Button variant="outline" size="sm" onClick={() => void cancelOrder()}>Cancel</Button></CardContent><p className="order-status px-3 pb-2" role="status">{cancelStatus}</p></Card><p className="terminal-footer">QQ Exchange · Live public Binance Spot quotes, candles, depth and trade tape. Paper orders use simulated balances only; no real funds or Solana transactions.</p></aside>
       </div>
     </main>
-    <Dialog open={authOpen} onOpenChange={setAuthOpen}><DialogContent className="auth-dialog"><DialogHeader><DialogTitle className="text-2xl font-black uppercase">{authMode === "signIn" ? "Welcome back" : "Create account"}</DialogTitle><DialogDescription>Create your account to open a one-million-USDT simulated trading wallet.</DialogDescription></DialogHeader><div className="grid gap-3"><Input type="email" autoComplete="email" placeholder="Email" aria-label="Account email" value={authEmail} onChange={e => setAuthEmail(e.target.value)}/><Input type="password" autoComplete={authMode === "signIn" ? "current-password" : "new-password"} minLength={8} placeholder="Password (8+ characters)" aria-label="Account password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}/><Button onClick={() => void authenticate(authMode)}>{authMode === "signIn" ? "Sign in" : "Create account"}</Button><p className="text-xs text-muted-foreground" role="status">{apiMessage}</p><button className="auth-switch" onClick={() => setAuthMode(authMode === "signIn" ? "signUp" : "signIn")}>{authMode === "signIn" ? "New here? Create an account" : "Already registered? Sign in"}</button></div></DialogContent></Dialog>
+    <Dialog open={authOpen} onOpenChange={setAuthOpen}><DialogContent className="auth-dialog"><DialogHeader><DialogTitle className="text-2xl font-black uppercase">{authMode === "signIn" ? "Welcome back" : "Create account"}</DialogTitle><DialogDescription>Create your account to open a one-million-USDT simulated trading wallet.</DialogDescription></DialogHeader><div className="grid gap-3"><Input type="email" autoComplete="email" placeholder="Email" aria-label="Account email" value={authEmail} onChange={e => setAuthEmail(e.target.value)}/><Input type="password" autoComplete={authMode === "signIn" ? "current-password" : "new-password"} minLength={8} placeholder="Password (8+ characters)" aria-label="Account password" value={authPassword} onChange={e => setAuthPassword(e.target.value)}/><Button onClick={() => void authenticate(authMode)}>{authMode === "signIn" ? "Sign in" : "Create account"}</Button><Button variant="secondary" onClick={() => void continueAsDemo()}>Continue as demo trader</Button><p className="text-xs text-muted-foreground" role="status">{apiMessage}</p><button className="auth-switch" onClick={() => setAuthMode(authMode === "signIn" ? "signUp" : "signIn")}>{authMode === "signIn" ? "New here? Create an account" : "Already registered? Sign in"}</button></div></DialogContent></Dialog>
   </div>
 }
