@@ -229,6 +229,23 @@ func (e *Engine) Cancel(id string) (Order, error) {
 	return *order, nil
 }
 
+func (e *Engine) Order(id string) (Order, error) {
+	e.mu.RLock()
+	symbol, exists := e.orderTo[id]
+	book := e.books[symbol]
+	e.mu.RUnlock()
+	if !exists || book == nil {
+		return Order{}, errors.New("order not found")
+	}
+	book.mu.Lock()
+	defer book.mu.Unlock()
+	order := book.orders[id]
+	if order == nil {
+		return Order{}, errors.New("order not found")
+	}
+	return *order, nil
+}
+
 func (e *Engine) Book(symbol string) Book {
 	symbol = strings.ToUpper(strings.TrimSpace(symbol))
 	e.mu.RLock()

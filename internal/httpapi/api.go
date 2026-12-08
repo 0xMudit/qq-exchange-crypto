@@ -17,16 +17,21 @@ import (
 	"github.com/0xMudit/qq-exchange-crypto/internal/journal"
 	"github.com/0xMudit/qq-exchange-crypto/internal/ledger"
 	"github.com/0xMudit/qq-exchange-crypto/internal/matching"
+	"github.com/0xMudit/qq-exchange-crypto/internal/supabaseauth"
 )
 
 type API struct {
-	engine        *matching.Engine
-	mu            sync.Mutex
-	keys          map[string]idempotentResult
-	wal           *journal.Journal
-	ledger        *ledger.Store
-	poisoned      bool
-	allowedOrigin string
+	engine           *matching.Engine
+	mu               sync.Mutex
+	lockMu           sync.Mutex
+	idempotencyLocks map[string]*sync.Mutex
+	marketLocks      map[string]*sync.Mutex
+	keys             map[string]idempotentResult
+	wal              *journal.Journal
+	ledger           *ledger.Store
+	supabase         *supabaseauth.Verifier
+	poisoned         bool
+	allowedOrigin    string
 }
 
 type idempotentResult struct {
@@ -64,15 +69,19 @@ func validatePaperRisk(request placeRequest) error {
 }
 
 func New(engine *matching.Engine, wal *journal.Journal, allowedOrigins ...string) (*API, error) {
-	return newAPI(engine, wal, nil, allowedOrigins...)
+	return newAPI(engine, wal, nil, nil, allowedOrigins...)
 }
 
 func NewWithLedger(engine *matching.Engine, wal *journal.Journal, store *ledger.Store, allowedOrigins ...string) (*API, error) {
-	return newAPI(engine, wal, store, allowedOrigins...)
+	return newAPI(engine, wal, store, nil, allowedOrigins...)
 }
 
-func newAPI(engine *matching.Engine, wal *journal.Journal, store *ledger.Store, allowedOrigins ...string) (*API, error) {
-	a := &API{engine: engine, keys: make(map[string]idempotentResult), wal: wal, ledger: store}
+func NewWithSupabase(engine *matching.Engine, wal *journal.Journal, store *ledger.Store, verifier *supabaseauth.Verifier, allowedOrigins ...string) (*API, error) {
+	return newAPI(engine, wal, store, verifier, allowedOrigins...)
+}
+
+func newAPI(engine *matching.Engine, wal *journal.Journal, store *ledger.Store, verifier *supabaseauth.Verifier, allowedOrigins ...string) (*API, error) {
+	a := &API{engine: engine, keys: make(map[string]idempotentResult), wal: wal, ledger: store, supabase: verifier, idempotencyLocks: make(map[string]*sync.Mutex), marketLocks: make(map[string]*sync.Mutex)}
 	if len(allowedOrigins) > 0 {
 		a.allowedOrigin = strings.TrimSpace(allowedOrigins[0])
 	}
@@ -128,6 +137,30 @@ func newAPI(engine *matching.Engine, wal *journal.Journal, store *ledger.Store, 
 	return a, nil
 }
 
+func (a *API) keyLock(key string) *sync.Mutex {
+	a.lockMu.Lock()
+	defer a.lockMu.Unlock()
+	lock := a.idempotencyLocks[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		a.idempotencyLocks[key] = lock
+	}
+	return lock
+}
+func (a *API) marketLock(symbol string) *sync.Mutex {
+	symbol = strings.ToUpper(strings.TrimSpace(symbol))
+	a.lockMu.Lock()
+	defer a.lockMu.Unlock()
+	lock := a.marketLocks[symbol]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		a.marketLocks[symbol] = lock
+	}
+	return lock
+}
+func (a *API) isPoisoned() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.poisoned }
+func (a *API) setPoisoned()     { a.mu.Lock(); a.poisoned = true; a.mu.Unlock() }
+
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -168,6 +201,7 @@ func (a *API) placeOrder(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid JSON order")
 		return
 	}
+	request.Symbol = strings.ToUpper(strings.TrimSpace(request.Symbol))
 	ownerID := ""
 	if a.ledger != nil {
 		ownerID, err = a.authenticate(r)
@@ -189,15 +223,17 @@ func (a *API) placeOrder(w http.ResponseWriter, r *http.Request) {
 	fingerprint := sha256.Sum256(canonicalBody)
 	fingerprintHex := hex.EncodeToString(fingerprint[:])
 
-	// Serialize key checks and placement together. This prevents concurrent retries
-	// from placing the same order twice within this process.
+	keyLock := a.keyLock(key)
+	keyLock.Lock()
+	defer keyLock.Unlock()
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if a.poisoned {
+		a.mu.Unlock()
 		writeError(w, http.StatusServiceUnavailable, "WAL error; restart the service and replay its journal")
 		return
 	}
 	if previous, exists := a.keys[key]; exists {
+		a.mu.Unlock()
 		if previous.fingerprint != fingerprintHex {
 			writeError(w, http.StatusConflict, "idempotency key was already used with a different request")
 			return
@@ -208,6 +244,10 @@ func (a *API) placeOrder(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(previous.body)
 		return
 	}
+	a.mu.Unlock()
+	marketLock := a.marketLock(request.Symbol)
+	marketLock.Lock()
+	defer marketLock.Unlock()
 
 	orderID, err := newOrderID()
 	if err != nil {
@@ -242,19 +282,21 @@ func (a *API) placeOrder(w http.ResponseWriter, r *http.Request) {
 			if a.ledger != nil {
 				_ = a.ledger.CancelOrder(r.Context(), ownerID, orderID)
 			}
-			a.poisoned = true
+			a.setPoisoned()
 			writeError(w, http.StatusServiceUnavailable, "order was not acknowledged because the journal could not be synced; restart before continuing")
 			return
 		}
 	}
 	if a.ledger != nil {
 		if err := a.ledger.ApplyPlacement(r.Context(), result); err != nil {
-			a.poisoned = true
+			a.setPoisoned()
 			writeError(w, http.StatusServiceUnavailable, "order is journaled and will be recovered on restart")
 			return
 		}
 	}
+	a.mu.Lock()
 	a.keys[key] = idempotentResult{fingerprint: fingerprintHex, body: response, status: http.StatusAccepted}
+	a.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.Write(response)
@@ -269,9 +311,7 @@ func newOrderID() (string, error) {
 }
 
 func (a *API) cancelOrder(w http.ResponseWriter, r *http.Request) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.poisoned {
+	if a.isPoisoned() {
 		writeError(w, http.StatusServiceUnavailable, "WAL error; restart the service and replay its journal")
 		return
 	}
@@ -291,6 +331,18 @@ func (a *API) cancelOrder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	current, err := a.engine.Order(r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	marketLock := a.marketLock(current.Symbol)
+	marketLock.Lock()
+	defer marketLock.Unlock()
+	if a.isPoisoned() {
+		writeError(w, http.StatusServiceUnavailable, "WAL error; restart the service and replay its journal")
+		return
+	}
 	order, err := a.engine.Cancel(r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
@@ -302,14 +354,14 @@ func (a *API) cancelOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.wal != nil {
 		if err := a.wal.Append(journal.Event{Kind: "ORDER_CANCELED", OrderID: order.ID}); err != nil {
-			a.poisoned = true
+			a.setPoisoned()
 			writeError(w, http.StatusServiceUnavailable, "cancel was not acknowledged because the journal could not be synced; restart before continuing")
 			return
 		}
 	}
 	if a.ledger != nil {
 		if err := a.ledger.CancelOrder(r.Context(), ownerID, order.ID); err != nil {
-			a.poisoned = true
+			a.setPoisoned()
 			writeError(w, http.StatusServiceUnavailable, "cancel journaled; recovery will retry settlement")
 			return
 		}
@@ -320,6 +372,25 @@ func (a *API) cancelOrder(w http.ResponseWriter, r *http.Request) {
 func (a *API) createAccount(w http.ResponseWriter, r *http.Request) {
 	if a.ledger == nil {
 		writeError(w, http.StatusServiceUnavailable, "paper ledger is not configured")
+		return
+	}
+	if a.supabase != nil {
+		ownerID, err := a.authenticate(r)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, err.Error())
+			return
+		}
+		account, err := a.ledger.CreateAccountForUser(r.Context(), ownerID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not initialize paper account")
+			return
+		}
+		balances, err := a.ledger.Balances(r.Context(), ownerID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read initial balances")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"account": account, "balances": balances, "paper_only": true})
 		return
 	}
 	account, key, err := a.ledger.CreateAccount(r.Context(), 0)
@@ -365,6 +436,13 @@ func (a *API) getProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, progress)
 }
 func (a *API) authenticate(r *http.Request) (string, error) {
+	if a.supabase != nil {
+		value := strings.TrimSpace(r.Header.Get("Authorization"))
+		if !strings.HasPrefix(strings.ToLower(value), "bearer ") {
+			return "", errors.New("Supabase bearer token is required")
+		}
+		return a.supabase.UserID(r.Context(), strings.TrimSpace(value[len("Bearer "):]))
+	}
 	return a.ledger.Authenticate(r.Context(), r.Header.Get("X-API-Key"))
 }
 
@@ -398,7 +476,7 @@ func cors(allowedOrigin string, next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key, X-API-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key, X-API-Key, Authorization")
 		}
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

@@ -31,6 +31,8 @@ type Account struct {
 	Asset             string `json:"asset"`
 }
 
+const DefaultPaperUSDTAtoms int64 = 10_000_000_000 // 1,000,000 USDT at four quote decimals.
+
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
@@ -68,7 +70,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 // CreateAccount returns a one-time API key. Only its SHA-256 hash is stored.
 func (s *Store) CreateAccount(ctx context.Context, startingUSDTAtoms int64) (Account, string, error) {
 	if startingUSDTAtoms <= 0 {
-		startingUSDTAtoms = 1_000_000_000
+		startingUSDTAtoms = DefaultPaperUSDTAtoms
 	}
 	accountID, err := opaqueID("acct_")
 	if err != nil {
@@ -109,6 +111,52 @@ func (s *Store) CreateAccount(ctx context.Context, startingUSDTAtoms int64) (Acc
 		return Account{}, "", err
 	}
 	return Account{ID: accountID, StartingBalance: startingUSDTAtoms, StartingBaseAtoms: startingBaseAtoms, Asset: "USDT"}, key, nil
+}
+
+// CreateAccountForUser creates exactly one paper account per verified Supabase
+// user and idempotently returns it on later requests. Its key is the Auth UUID.
+func (s *Store) CreateAccountForUser(ctx context.Context, userID string) (Account, error) {
+	if strings.TrimSpace(userID) == "" {
+		return Account{}, errors.New("verified user id is required")
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
+	if err != nil {
+		return Account{}, err
+	}
+	defer tx.Rollback(ctx)
+	result, err := tx.Exec(ctx, `INSERT INTO paper_accounts(id,api_key_sha256) VALUES($1,NULL) ON CONFLICT(id) DO NOTHING`, userID)
+	if err != nil {
+		return Account{}, err
+	}
+	if result.RowsAffected() == 0 {
+		if err = tx.Commit(ctx); err != nil {
+			return Account{}, err
+		}
+		return Account{ID: userID, StartingBalance: DefaultPaperUSDTAtoms, StartingBaseAtoms: 10_000_000, Asset: "USDT"}, nil
+	}
+	starting := DefaultPaperUSDTAtoms
+	if _, err = tx.Exec(ctx, `INSERT INTO paper_wallets(account_id,asset,available_atoms) VALUES($1,'USDT',$2)`, userID, starting); err != nil {
+		return Account{}, err
+	}
+	startingBase := int64(10_000_000)
+	holdings := []struct {
+		asset string
+		atoms int64
+	}{{"BTC", startingBase}, {"ETH", 100_000_000}, {"SOL", 10_000_000_000}, {"XRP", 100_000_000_000}}
+	entries := []entry{{"system:paper-mint", "USDT", "SYSTEM", -starting}, {userID, "USDT", "AVAILABLE", starting}}
+	for _, holding := range holdings {
+		if _, err = tx.Exec(ctx, `INSERT INTO paper_wallets(account_id,asset,available_atoms) VALUES($1,$2,$3)`, userID, holding.asset, holding.atoms); err != nil {
+			return Account{}, err
+		}
+		entries = append(entries, entry{"system:paper-mint", holding.asset, "SYSTEM", -holding.atoms}, entry{userID, holding.asset, "AVAILABLE", holding.atoms})
+	}
+	if err = addLedgerTransaction(ctx, tx, "mint:"+userID, "PAPER_MINT", userID, entries); err != nil {
+		return Account{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return Account{}, err
+	}
+	return Account{ID: userID, StartingBalance: starting, StartingBaseAtoms: startingBase, Asset: "USDT"}, nil
 }
 
 type Balance struct {

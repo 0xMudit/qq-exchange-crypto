@@ -2,7 +2,7 @@
 
 <p align="center"><strong>A paper exchange built around deterministic markets, exact balances, and explicit recovery.</strong></p>
 
-| [Architecture](ARCHITECTURE.md) | [Operations](OPERATIONS.md) | [README](../README.md) | [Open roadmap issue](https://github.com/0xMudit/qq-exchange-crypto/issues/1) |
+| [Architecture](ARCHITECTURE.md) | [Operations](OPERATIONS.md) | [Supabase setup](SUPABASE_SETUP.md) | [README](../README.md) | [Open roadmap issue](https://github.com/0xMudit/qq-exchange-crypto/issues/1) |
 |:--|:--|:--|:--|
 
 ## Product and engineering goals

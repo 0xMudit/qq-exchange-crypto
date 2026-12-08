@@ -4,12 +4,15 @@ package journal
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Event struct {
@@ -23,7 +26,64 @@ type Event struct {
 
 type Journal struct {
 	file   *os.File
+	pool   *pgxpool.Pool
 	events []Event
+}
+
+// OpenPostgres stores the ordered command log in the same managed Postgres
+// service as the ledger, making API instances stateless across restarts.
+func OpenPostgres(ctx context.Context, databaseURL string) (*Journal, error) {
+	pool, err := pgxpool.New(ctx, databaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("parse command-log database URL: %w", err)
+	}
+	if err = pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("connect command log: %w", err)
+	}
+	for _, migration := range []string{
+		`CREATE TABLE IF NOT EXISTS exchange_command_log(seq BIGSERIAL PRIMARY KEY,event JSONB NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS exchange_command_log_idempotency_idx ON exchange_command_log((event->>'idempotency_key')) WHERE event->>'kind'='ORDER_PLACED'`,
+		`ALTER TABLE exchange_command_log ENABLE ROW LEVEL SECURITY`,
+	} {
+		if _, err = pool.Exec(ctx, migration); err != nil {
+			pool.Close()
+			return nil, fmt.Errorf("migrate command log: %w", err)
+		}
+	}
+	j := &Journal{pool: pool}
+	rows, err := pool.Query(ctx, `SELECT event FROM exchange_command_log ORDER BY seq`)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("read command log: %w", err)
+	}
+	for rows.Next() {
+		var raw []byte
+		var event Event
+		if err = rows.Scan(&raw); err != nil {
+			rows.Close()
+			pool.Close()
+			return nil, err
+		}
+		if err = json.Unmarshal(raw, &event); err != nil {
+			rows.Close()
+			pool.Close()
+			return nil, fmt.Errorf("decode command log event: %w", err)
+		}
+		if err = validate(event); err != nil {
+			rows.Close()
+			pool.Close()
+			return nil, fmt.Errorf("invalid command log event: %w", err)
+		}
+		j.events = append(j.events, event)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		pool.Close()
+		return nil, err
+	}
+	rows.Close()
+	return j, nil
 }
 
 func Open(path string) (*Journal, error) {
@@ -96,6 +156,13 @@ func (j *Journal) Append(event Event) error {
 		return fmt.Errorf("encode WAL record: %w", err)
 	}
 	encoded = append(encoded, '\n')
+	if j.pool != nil {
+		if _, err := j.pool.Exec(context.Background(), `INSERT INTO exchange_command_log(event) VALUES($1::jsonb)`, string(encoded[:len(encoded)-1])); err != nil {
+			return fmt.Errorf("commit command-log event: %w", err)
+		}
+		j.events = append(j.events, event)
+		return nil
+	}
 	n, err := j.file.Write(encoded)
 	if err != nil {
 		return fmt.Errorf("append WAL record: %w", err)
@@ -111,6 +178,10 @@ func (j *Journal) Append(event Event) error {
 }
 
 func (j *Journal) Close() error {
+	if j != nil && j.pool != nil {
+		j.pool.Close()
+		return nil
+	}
 	if j == nil || j.file == nil {
 		return nil
 	}

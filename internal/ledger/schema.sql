@@ -1,8 +1,9 @@
 CREATE TABLE IF NOT EXISTS paper_accounts (
     id TEXT PRIMARY KEY,
-    api_key_sha256 BYTEA NOT NULL UNIQUE,
+    api_key_sha256 BYTEA UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE paper_accounts ALTER COLUMN api_key_sha256 DROP NOT NULL;
 
 CREATE TABLE IF NOT EXISTS paper_wallets (
     account_id TEXT NOT NULL REFERENCES paper_accounts(id),
@@ -48,3 +49,12 @@ CREATE TABLE IF NOT EXISTS ledger_events (
     event_kind TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- User-facing Supabase roles receive no direct table policies. The Go API uses
+-- the private database connection after verifying the user's Supabase session.
+ALTER TABLE paper_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE paper_wallets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ledger_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ledger_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE exchange_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ledger_events ENABLE ROW LEVEL SECURITY;

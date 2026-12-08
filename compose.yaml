@@ -21,6 +21,8 @@ services:
       PORT: "8080"
       WAL_PATH: /data/exchange.wal
       DATABASE_URL: postgres://qq_exchange:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/qq_exchange?sslmode=disable
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-}
     volumes:
       - exchange-data:/data
