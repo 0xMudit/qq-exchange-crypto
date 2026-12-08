@@ -16,59 +16,61 @@ body{background:var(--background);color:var(--foreground)}
 .chart-box svg g{stroke:#263442}
 .chart-box svg path:last-child{stroke:#495969}
 
-/* Tweakcn-inspired neo-brutalist trading dashboard */
-:root{color-scheme:dark;--background:#111313;--foreground:#f4f0e4;--card:#1b1d1d;--card-foreground:#f4f0e4;--primary:#d8fa3e;--primary-foreground:#111313;--secondary:#ffbd59;--secondary-foreground:#111313;--muted:#282b29;--muted-foreground:#b8b6a9;--accent:#ea4f3d;--accent-foreground:#fff8e8;--border:#f4f0e4;--input:#d8fa3e;--ring:#d8fa3e;--destructive:#ff5b72;--radius:0}
+/* Tiesen — Tweakcn community theme by Tiến Trần, adapted for the dark trading dashboard */
+:root{color-scheme:dark;--background:oklch(0 0 0);--foreground:oklch(.946 0 0);--card:oklch(.145 0 0);--card-foreground:oklch(.946 0 0);--popover:oklch(.145 0 0);--popover-foreground:oklch(.946 0 0);--primary:oklch(.46 .22 266);--primary-foreground:oklch(.985 0 0);--secondary:oklch(.25 0 0);--secondary-foreground:oklch(.94 0 0);--muted:oklch(.23 0 0);--muted-foreground:oklch(.72 0 0);--accent:oklch(.32 0 0);--accent-foreground:oklch(.92 .04 272);--destructive:oklch(.69 .20 23.91);--destructive-foreground:oklch(.985 0 0);--border:oklch(.26 0 0);--input:oklch(.32 0 0);--ring:oklch(.46 .22 266);--chart-1:oklch(.21 .06 268);--chart-2:oklch(.42 .15 266);--chart-3:oklch(.46 .22 266);--chart-4:oklch(.75 .13 269);--chart-5:oklch(.92 .04 272);--sidebar:oklch(0 0 0);--sidebar-foreground:oklch(.946 0 0);--sidebar-primary:oklch(.46 .22 266);--sidebar-primary-foreground:oklch(.985 0 0);--sidebar-accent:oklch(.32 0 0);--sidebar-accent-foreground:oklch(.92 .04 272);--sidebar-border:oklch(.26 0 0);--sidebar-ring:oklch(.46 .22 266);--radius:.5rem;font-family:Geist,Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 body{background:var(--background);color:var(--foreground)}
-.topbar{height:68px;background:#111313;border-bottom:3px solid #f4f0e4;box-shadow:0 4px 0 #d8fa3e;gap:20px}
-.qq-brand{color:#f4f0e4;font-weight:950;letter-spacing:.03em;text-transform:uppercase}
-.qq-logo{width:34px;height:34px;border:2px solid #111;background:#d8fa3e;color:#111;border-radius:0;font-weight:950}
-.top-context{display:flex;align-items:center;gap:9px;color:#d8fa3e;font-size:10px;font-weight:900;letter-spacing:.1em}
-.feed-light{display:inline-block;width:9px;height:9px;border:2px solid #f4f0e4;background:#ff5b72}
-.feed-light.live{background:#d8fa3e;box-shadow:0 0 0 3px #d8fa3e33}
-.top-account{color:#f4f0e4;font-weight:800}
-.dashboard-sidebar{position:fixed;z-index:10;left:12px;top:80px;bottom:14px;width:205px;padding:14px 10px;display:flex;flex-direction:column;gap:8px;background:#191b1b;border:2px solid #f4f0e4;box-shadow:5px 5px 0 #d8fa3e}
-.sidebar-eyebrow{padding:8px 10px;color:#d8fa3e;font-size:10px;font-weight:950;letter-spacing:.16em}
-.sidebar-link{display:flex;align-items:center;gap:11px;padding:11px 10px;border:2px solid transparent;color:#dedbd0;font-size:12px;font-weight:850;text-transform:uppercase;text-decoration:none}
-.sidebar-link svg{width:16px;height:16px}
-.sidebar-link:hover,.sidebar-link.active{border-color:#111;background:#d8fa3e;color:#111;box-shadow:3px 3px 0 #f4f0e4}
+.topbar{height:68px;background:oklch(0 0 0);border-bottom:1px solid var(--border);box-shadow:none;gap:20px}
+.qq-brand{color:var(--foreground);font-weight:750;letter-spacing:-.025em}
+.qq-logo{width:34px;height:34px;border:1px solid var(--border);background:var(--primary);color:var(--primary-foreground);border-radius:var(--radius);font-weight:800}
+.top-context{color:oklch(.75 .12 266);font-size:10px;font-weight:700;letter-spacing:.09em}
+.feed-light{width:8px;height:8px;border:0;border-radius:999px;background:var(--destructive)}
+.feed-light.live{background:oklch(.75 .13 150);box-shadow:0 0 0 3px oklch(.75 .13 150/.16)}
+.top-account{color:var(--muted-foreground);font-weight:600}
+.dashboard-sidebar{position:fixed;z-index:10;left:12px;top:80px;bottom:14px;width:205px;padding:14px 10px;display:flex;flex-direction:column;gap:6px;background:var(--sidebar);border:1px solid var(--sidebar-border);border-radius:var(--radius);box-shadow:0 10px 35px #0005}
+.sidebar-eyebrow{padding:8px 10px;color:var(--muted-foreground);font-size:10px;font-weight:650;letter-spacing:.12em}
+.sidebar-link{display:flex;align-items:center;gap:11px;padding:10px;border:1px solid transparent;border-radius:calc(var(--radius) - 2px);color:var(--sidebar-foreground);font-size:12px;font-weight:550;text-decoration:none;transition:background .15s,color .15s}
+.sidebar-link svg{width:16px;height:16px;color:var(--muted-foreground)}
+.sidebar-link:hover{background:var(--sidebar-accent);color:var(--sidebar-accent-foreground)}
+.sidebar-link.active{background:oklch(.46 .22 266/.17);border-color:oklch(.46 .22 266/.35);color:oklch(.82 .10 275)}
+.sidebar-link.active svg{color:oklch(.75 .13 269)}
 .sidebar-spacer{flex:1}
-.sidebar-status{display:flex;align-items:center;gap:8px;padding:9px;color:#d8fa3e;font-size:9px;font-weight:900}
+.sidebar-status{display:flex;align-items:center;gap:8px;padding:9px;color:var(--muted-foreground);font-size:9px;font-weight:650}
 .workspace{max-width:none;margin:0 12px 0 236px;padding:18px 18px 34px}
-.market-strip,.indices-panel,.terminal-card{border:2px solid #f4f0e4;border-radius:0;box-shadow:5px 5px 0 #d8fa3e}
-.market-strip{background:#1b1d1d}
-.index-cell{border-color:#55594d}
-.index-cell strong{display:grid;gap:5px;color:#f4f0e4;font-size:12px;font-weight:900}
-.index-cell strong span{color:#d8fa3e}
-.index-cell strong small{font-size:10px;color:#d8fa3e}
-.index-cell small{color:#bebbac}
-.indices-panel{margin-top:15px;padding:0;background:#1b1d1d;overflow:hidden}
-.indices-heading{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:2px solid #f4f0e4}
-.indices-heading strong{font-size:12px;font-weight:950;letter-spacing:.08em;text-transform:uppercase}
-.indices-heading span,.index-attribution{color:#d8fa3e;font-size:9px;font-weight:850;text-transform:uppercase}
+.market-strip,.indices-panel,.terminal-card{border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 5px 18px #0003}
+.market-strip{background:var(--card)}
+.index-cell{border-color:var(--border)}
+.index-cell strong{display:grid;gap:5px;color:var(--foreground);font-size:12px;font-weight:650}
+.index-cell strong span{color:oklch(.78 .12 266)}
+.index-cell small{color:var(--muted-foreground)}
+.indices-panel{margin-top:15px;padding:0;background:var(--card);overflow:hidden}
+.indices-heading{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--border)}
+.indices-heading strong{font-size:12px;font-weight:700;letter-spacing:.04em}
+.indices-heading span,.index-attribution{color:oklch(.75 .13 269);font-size:9px;font-weight:600;text-transform:uppercase}
 .tradingview-widget-container{height:290px;width:100%;padding:2px}
 .tradingview-widget-container__widget{height:100%;width:100%}
 .index-attribution{display:block;padding:5px 10px;text-align:right}
-.page-heading{margin:25px 0 16px}
-.eyebrow{margin:0 0 6px;color:#d8fa3e;font-size:10px;font-weight:950;letter-spacing:.14em}
-.page-heading h1{font-size:24px;font-weight:950;text-transform:uppercase;letter-spacing:-.04em}
+.page-heading{margin:24px 0 15px}
+.eyebrow{margin:0 0 6px;color:oklch(.75 .13 269);font-size:10px;font-weight:650;letter-spacing:.1em}
+.page-heading h1{font-size:22px;font-weight:700;letter-spacing:-.035em}
 .terminal-grid{grid-template-columns:220px minmax(320px,1fr) 315px}
-.terminal-card{background:#1b1d1d;box-shadow:5px 5px 0 #d8fa3e;transition:transform .12s,box-shadow .12s}
-.terminal-card:hover{transform:translate(-1px,-1px);box-shadow:7px 7px 0 #d8fa3e}
-.card-heading,.watch-search,.watch-entry,.stat-strip,.trade-table th,.trade-table td,.mid-price{border-color:#4a4d45}
-.card-heading{background:#222522}
-.watch-entry:hover,.watch-entry.selected{background:#d8fa3e;color:#111}
-.watch-entry.selected .watch-symbol,.watch-entry.selected small,.watch-entry.selected .watch-quote{color:#111}
-.positive{color:#d8fa3e!important}.negative{color:#ff7584!important}
-.watch-entry small,.chart-times,.stat-strip small,.depth-columns h3,.trade-table th,.mid-price,.terminal-footer{color:#b9b6aa}
-.mid-price strong{color:#d8fa3e}
-.chart-box{position:relative}.chart-empty{position:absolute;inset:45% 0 auto;text-align:center;color:#d8fa3e;font-size:10px;font-weight:900;text-transform:uppercase}
-.feed-wait{color:#d8fa3e!important;text-align:center!important;padding:30px!important}
-.terminal-grid button,.topbar button,.dialog-content button{border-radius:0;font-weight:900;text-transform:uppercase;letter-spacing:.04em}
-.terminal-grid button:not(.watch-entry),.topbar button{border:2px solid #111;box-shadow:3px 3px 0 #f4f0e4}
-.terminal-grid input,.api-connect input{border:2px solid #d8fa3e;border-radius:0;color:#f4f0e4;background:#161818}
-.dialog-content{border:3px solid #f4f0e4;border-radius:0;box-shadow:8px 8px 0 #d8fa3e}
-.dialog-close{border-radius:0}
-.auth-switch{color:#d8fa3e;font-size:11px;font-weight:900;text-decoration:underline;text-underline-offset:3px}
+.terminal-card{background:var(--card);transition:border-color .15s,box-shadow .15s}
+.terminal-card:hover{border-color:oklch(.46 .22 266/.6);box-shadow:0 8px 25px #0005}
+.card-heading{background:oklch(.145 0 0);border-color:var(--border)}
+.watch-entry{border-color:var(--border);border-radius:calc(var(--radius) - 3px);margin:2px 4px;width:calc(100% - 8px)}
+.watch-entry:hover,.watch-entry.selected{background:var(--accent);color:var(--foreground)}
+.watch-entry.selected .watch-symbol,.watch-entry.selected small,.watch-entry.selected .watch-quote{color:var(--foreground)}
+.positive{color:oklch(.75 .13 150)!important}.negative{color:oklch(.69 .20 23.91)!important}
+.watch-entry small,.chart-times,.stat-strip small,.depth-columns h3,.trade-table th,.mid-price,.terminal-footer{color:var(--muted-foreground)}
+.mid-price strong{color:var(--foreground)}
+.chart-box{position:relative}.chart-empty{position:absolute;inset:45% 0 auto;text-align:center;color:var(--muted-foreground);font-size:10px;font-weight:600;text-transform:uppercase}
+.feed-wait{color:var(--muted-foreground)!important;text-align:center!important;padding:30px!important}
+.terminal-grid button,.topbar button,.dialog-content button{border-radius:calc(var(--radius) - 2px);font-weight:600;text-transform:none;letter-spacing:0}
+.terminal-grid button:not(.watch-entry),.topbar button{border:1px solid var(--border);box-shadow:none}
+.terminal-grid button:not(.watch-entry):hover,.topbar button:hover{border-color:var(--ring)}
+.terminal-grid input,.api-connect input{border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);color:var(--foreground);background:var(--muted)}
+.dialog-content{border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 20px 60px #0009}
+.dialog-close{border-radius:calc(var(--radius) - 2px)}
+.auth-switch{color:oklch(.75 .13 269);font-size:11px;font-weight:550;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:1200px){.terminal-grid{grid-template-columns:195px minmax(280px,1fr)}.right-stack{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:820px){.dashboard-sidebar{width:62px;padding:10px 6px}.sidebar-eyebrow,.sidebar-status{display:none}.sidebar-link{justify-content:center;padding:12px 7px;font-size:0}.sidebar-link svg{width:19px;height:19px}.workspace{margin-left:84px;padding:12px 10px}.top-account .account-tier{display:none}.top-context{display:none}.terminal-grid{grid-template-columns:1fr}.watch-panel{order:2}.center-stack{order:1}.right-stack{grid-column:auto;grid-template-columns:1fr;order:3}}
-@media(max-width:600px){.topbar{height:auto;min-height:62px;padding:8px;gap:8px}.qq-brand{font-size:14px}.top-account{gap:5px}.top-account button{padding:0 7px;font-size:9px}.dashboard-sidebar{position:sticky;top:66px;left:auto;bottom:auto;width:100%;height:58px;flex-direction:row;overflow-x:auto;border:0;border-bottom:2px solid #f4f0e4;box-shadow:0 4px 0 #d8fa3e;padding:5px;margin-bottom:5px}.sidebar-link{min-width:48px}.sidebar-spacer{display:none}.workspace{margin:0;padding:12px 10px 28px}.indices-panel{margin-top:12px}.tradingview-widget-container{height:270px}.page-heading{align-items:stretch;flex-direction:column;gap:10px}.api-connect input{width:0;flex:1}.right-stack{grid-template-columns:1fr}.index-cell{min-width:150px}}
+@media(max-width:600px){.topbar{height:auto;min-height:62px;padding:8px;gap:8px}.qq-brand{font-size:14px}.top-account{gap:5px}.top-account button{padding:0 7px;font-size:9px}.dashboard-sidebar{position:sticky;top:66px;left:auto;bottom:auto;width:100%;height:58px;flex-direction:row;overflow-x:auto;border:0;border-bottom:1px solid var(--border);box-shadow:0 6px 16px #0005;padding:5px;margin-bottom:5px}.sidebar-link{min-width:48px}.sidebar-spacer{display:none}.workspace{margin:0;padding:12px 10px 28px}.indices-panel{margin-top:12px}.tradingview-widget-container{height:270px}.page-heading{align-items:stretch;flex-direction:column;gap:10px}.api-connect input{width:0;flex:1}.right-stack{grid-template-columns:1fr}.index-cell{min-width:150px}}
