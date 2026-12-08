@@ -5,7 +5,7 @@
 1. Create one Supabase project and enable Email provider in **Authentication → Providers**.
 2. Choose whether email confirmation is required in **Authentication → Settings**.
 3. In both repositories, add GitHub Actions secrets `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project settings. These two values are intended for browser use; never put a database password or service-role key in Vite variables.
-4. In the exchange API host, configure `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY` as server secrets. Apply the SQL schema in `internal/ledger/schema.sql` to the project's Postgres database before the first API boot.
+4. In the exchange API host, configure `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_ANON_KEY` as server secrets. The shared `qq-portfolio-beta` project's ledger tables have been created. For a fresh project, apply `supabase/migrations/202612080001_exchange_ledger.sql` before the first API boot.
 5. Configure `CORS_ALLOWED_ORIGIN=https://0xmudit.github.io`, deploy the API, then set that API base URL in the exchange terminal.
 6. Sign up, confirm email if enabled, sign in, and select **Create paper account**. The endpoint is idempotent per Supabase user; the first account is seeded with exactly 1,000,000 simulated USDT and demo asset inventory.
 
