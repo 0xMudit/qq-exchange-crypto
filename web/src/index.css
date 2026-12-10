@@ -75,4 +75,38 @@ body{background:var(--background);color:var(--foreground)}
 @media(max-width:820px){.dashboard-sidebar{width:62px;padding:10px 6px}.sidebar-eyebrow,.sidebar-status{display:none}.sidebar-link{justify-content:center;padding:12px 7px;font-size:0}.sidebar-link svg{width:19px;height:19px}.workspace{margin-left:84px;padding:12px 10px}.top-account .account-tier{display:none}.top-context{display:none}.terminal-grid{grid-template-columns:1fr}.watch-panel{order:2}.center-stack{order:1}.right-stack{grid-column:auto;grid-template-columns:1fr;order:3}}
 @media(max-width:600px){.topbar{height:auto;min-height:62px;padding:8px;gap:8px}.qq-brand{font-size:14px}.top-account{gap:5px}.top-account button{padding:0 7px;font-size:9px}.dashboard-sidebar{position:sticky;top:66px;left:auto;bottom:auto;width:100%;height:58px;flex-direction:row;overflow-x:auto;border:0;border-bottom:1px solid var(--border);box-shadow:0 6px 16px #0005;padding:5px;margin-bottom:5px}.sidebar-link{min-width:48px}.sidebar-spacer{display:none}.workspace{margin:0;padding:12px 10px 28px}.indices-panel{margin-top:12px}.tradingview-widget-container{height:270px}.page-heading{align-items:stretch;flex-direction:column;gap:10px}.api-connect input{width:0;flex:1}.right-stack{grid-template-columns:1fr}.index-cell{min-width:150px}}
 .qq-logo-image{width:38px;height:38px;object-fit:contain;flex:0 0 auto}
+.indices-heading>div{display:grid;gap:4px}
+.indices-heading>div span{color:var(--muted-foreground);font-size:10px;font-weight:500;text-transform:none;letter-spacing:0}
+.indices-live-label{color:var(--muted-foreground)!important;font-size:9px;font-weight:500!important;text-transform:none!important;letter-spacing:0!important}
+.indices-selector{display:flex;gap:7px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--border);scrollbar-width:thin}
+.indices-selector button{flex:0 0 auto}
+.tradingview-widget-container{height:390px;width:100%;padding:0;background:#090909}
+.tradingview-widget-container__widget{height:100%;width:100%}
+.index-attribution{padding:7px 12px;color:var(--muted-foreground);font-size:9px;text-decoration:none;text-transform:none}
+.index-attribution:hover{color:var(--foreground)}
+.sidebar-link:focus-visible,.indices-selector button:focus-visible,.watch-entry:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+@media(max-width:600px){.tradingview-widget-container{height:320px}.indices-selector{gap:5px;padding:8px}.indices-heading{align-items:flex-start;gap:8px}.indices-live-label{max-width:120px;text-align:right}}
+
+/* Bloomberg-inspired market terminal treatment */
+:root{--primary:oklch(.78 .16 65);--primary-foreground:oklch(.13 .01 55);--ring:oklch(.78 .16 65);--sidebar-primary:oklch(.78 .16 65);--sidebar-primary-foreground:oklch(.13 .01 55)}
+.topbar{border-bottom-color:oklch(.78 .16 65/.5)}
+.top-context{color:oklch(.82 .16 70)}
+.dashboard-sidebar{border-radius:2px;box-shadow:none}
+.sidebar-link{border-radius:2px}
+.sidebar-link.active{background:oklch(.78 .16 65/.12);border-color:oklch(.78 .16 65/.3);color:oklch(.88 .15 75)}
+.sidebar-link.active svg{color:oklch(.82 .16 70)}
+.market-strip,.indices-panel,.terminal-card{border-radius:2px;border-color:#302820;box-shadow:none}
+.index-cell,.card-heading,.watch-search,.watch-entry,.stat-strip,.trade-table th,.trade-table td,.mid-price{border-color:#302820}
+.index-cell strong,.watch-symbol,.last-quote,.trade-table td,.depth-row,.mid-price strong{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.index-cell strong span{color:var(--primary)}
+.watch-entry{border-radius:1px}
+.watch-entry:hover,.watch-entry.selected{background:oklch(.78 .16 65/.11)}
+.watch-entry.selected .watch-symbol,.watch-entry.selected small,.watch-entry.selected .watch-quote{color:var(--foreground)}
+.chart-box svg path:nth-of-type(2){stroke:oklch(.78 .16 65)}
+.indices-selector button{border-radius:2px!important;font-size:10px;letter-spacing:.02em}
+.terminal-grid button,.topbar button,.dialog-content button{border-radius:2px}
+.terminal-grid input,.api-connect input{border-radius:2px}
+.sidebar-link:focus-visible,.indices-selector button:focus-visible,.watch-entry:focus-visible,.terminal-grid button:focus-visible{outline-color:var(--ring)}
+.rank-item button.poster{width:auto;min-width:0;padding:0;text-align:left}
+@media(max-width:820px){.dashboard-sidebar{border-radius:2px}}
 
